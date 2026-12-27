@@ -12,6 +12,8 @@ build/
 .build/
 *.xcuserstate
 xcuserdata/
+*.xcscmblueprint
+*.xccheckout
 *.xcuserdatad/
 *.moved-aside
 *.hmap
