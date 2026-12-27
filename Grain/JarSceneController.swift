@@ -18,17 +18,28 @@ enum CameraView: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 
+    /// Desk: the whole diorama, looking 4° down from 85 cm back: the full double-casement window with wall above
+    /// it, both shelves and the right-hand corner, and the desk's front edge along the bottom (no dark gap under
+    /// the desk). Slightly right of the jar so the jar sits clear of the goals sidebar.
     var position: SIMD3<Float> {
         switch self {
-        case .desk: SIMD3(0, 24, 62)
+        case .desk: SIMD3(4, 35, 85)
         case .shelf: SIMD3(5, 36, 48)
         }
     }
 
     var target: SIMD3<Float> {
         switch self {
-        case .desk: SIMD3(0, 18, -10)
+        case .desk: SIMD3(4, 28.36, -10)  // 95 cm ahead, tan(4°) × 95 = 6.64 cm down
         case .shelf: SIMD3(48, 36, -12)
+        }
+    }
+
+    /// Vertical field of view in degrees.
+    var fieldOfView: CGFloat {
+        switch self {
+        case .desk: 50
+        case .shelf: 52
         }
     }
 }
@@ -73,6 +84,27 @@ final class JarSceneController {
     @ObservationIgnored private var sealedItemNodes: [SCNNode] = []
     /// The desk jar's own light mask and shadow setting per node, while it flies lit like a shelf jar.
     @ObservationIgnored private var flightLighting: [(node: SCNNode, mask: Int, castsShadow: Bool)] = []
+    /// Called (on the main actor) when the scene starts or stops needing a frame every display refresh: true while
+    /// physics is live (a charm is falling or settling), the seal ritual runs, the jar is held, or just after a
+    /// transition was asked for. When false the view draws only when something in the scene changes (SceneKit's
+    /// own transactions, actions and animations), so an idle diorama costs no GPU time.
+    @ObservationIgnored var onRenderDemandChanged: ((Bool) -> Void)? {
+        didSet { onRenderDemandChanged?(needsContinuousRendering) }
+    }
+    @ObservationIgnored private(set) var needsContinuousRendering = false
+    @ObservationIgnored private var renderAwakeUntil = ContinuousClock.now
+    @ObservationIgnored private var renderIdleWatchRunning = false
+    /// Extra time drawn after the last activity, so eased tails and the last physics steps are never cut short.
+    static let renderTail: Duration = .milliseconds(400)
+    /// The desk jar's own glass, cork and rim geometry, set aside while the flying jar wears copies that ease to
+    /// the shelf look.
+    @ObservationIgnored private var flightGeometries: [(node: SCNNode, geometry: SCNGeometry)] = []
+    /// Where the flight ends, committed to the model only once it has landed (see `settleFlight`).
+    private struct FlightEnd {
+        var jarPosition: SIMD3<Float>, jarScale: Float, jarTurn: simd_quatf
+        var cameraPosition: SIMD3<Float>, cameraOrientation: simd_quatf
+    }
+    @ObservationIgnored private var pendingFlightEnd: FlightEnd?
     /// Jars sealed this session, kept on the shelf as they landed (real keepsakes, sticker and all), by month.
     @ObservationIgnored private var sealedSnapshots: [String: SCNNode] = [:]
     private(set) var currentView: CameraView = .desk
@@ -172,6 +204,17 @@ final class JarSceneController {
         /// Bundled backdrop (winter is the one baked into room_shell.usdz).
         var backdropResource: String? { self == .winter ? nil : "\(self == .autumn ? "fall" : rawValue)_backdrop_soft" }
 
+        /// The window glass's faint tint (color, alpha): frosted white, blush pink, green-blue, warm orange. The
+        /// alpha stays low so the view outside stays crisp.
+        var paneTint: (color: NSColor, alpha: CGFloat) {
+            switch self {
+            case .winter: (NSColor(srgbRed: 0.95, green: 0.97, blue: 1.0, alpha: 1), 0.14)
+            case .spring: (NSColor(srgbRed: 1.0, green: 0.84, blue: 0.87, alpha: 1), 0.10)
+            case .summer: (NSColor(srgbRed: 0.78, green: 0.93, blue: 0.94, alpha: 1), 0.10)
+            case .autumn: (NSColor(srgbRed: 1.0, green: 0.80, blue: 0.58, alpha: 1), 0.11)
+            }
+        }
+
         /// The window light's color: cool snow light, fresh spring, golden summer, amber autumn.
         var windowLight: NSColor {
             switch self {
@@ -190,6 +233,7 @@ final class JarSceneController {
     @ObservationIgnored private var winterBackdrop: Any?
     @ObservationIgnored private var backdropImages: [Season: NSImage] = [:]
     @ObservationIgnored private var feltMat: SCNNode?
+    @ObservationIgnored private var paneMaterialReady = false
 
     /// Dresses the room in the equipped shop items: the desk and coaster finish, the active jar's glass and cork,
     /// and the window view. Cheap when nothing changed. Archived shelf jars keep the look they were sealed with.
@@ -201,6 +245,7 @@ final class JarSceneController {
         case "window.autumn": .autumn
         default: .of(month: Calendar(identifier: .gregorian).component(.month, from: date))
         }
+        if animated { keepRendering(for: Self.appearanceTransition) }
         SCNTransaction.begin()
         SCNTransaction.animationDuration = animated ? Self.appearanceTransition : 0
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -356,15 +401,15 @@ final class JarSceneController {
     /// Glass: clear, a faint honey cast, or softly frosted (rougher and a little more opaque). The brass rim is a
     /// matte brass collar round the top of the cork.
     private func applyJarFinish(_ id: String) {
-        if let glass = jarPivotNode.childNode(withName: "jar", recursively: false)?.geometry?.firstMaterial {
-            let (color, alpha, roughness): (NSColor, CGFloat, CGFloat) = switch id {
-            case "jar.amber": (NSColor(srgbRed: 0.99, green: 0.84, blue: 0.58, alpha: 1), 0.2, 0.14)
-            case "jar.frosted": (NSColor(srgbRed: 0.97, green: 0.97, blue: 0.96, alpha: 1), 0.3, 0.55)
-            default: (NSColor(srgbRed: 0.93, green: 0.97, blue: 0.95, alpha: 1), 0.13, 0.12)
+        if let materials = jarPivotNode.childNode(withName: "jar", recursively: false)?.geometry?.materials {
+            let look: JarSceneProps.GlassLook = switch id {
+            case "jar.amber": .amber
+            case "jar.frosted": .frosted
+            default: .clear
             }
-            glass.diffuse.contents = color
-            glass.transparent.contents = NSColor(white: 1, alpha: alpha)
-            glass.roughness.contents = NSNumber(value: Double(roughness))
+            for material in materials {
+                JarSceneProps.apply(material.name == "jar.glass.base" ? look.base : look, to: material)
+            }
         }
         let rimName = "cork.brassRim"
         let existing = corkLidNode.childNode(withName: rimName, recursively: false)
@@ -386,11 +431,35 @@ final class JarSceneController {
         }
     }
 
+    /// Tints the window's glass pane for the season (inside the caller's 0.3 s transaction, so it crossfades with
+    /// the view), and shows the corner frost only in winter.
+    private func tintWindowGlass(for season: Season) {
+        if let pane = JarSceneProps.meshNode(named: "WindowGlass", in: scene.rootNode)?.geometry?.firstMaterial {
+            if !paneMaterialReady {
+                // An even, unlit, see-through sheet: color from `diffuse`, strength from `transparency`.
+                pane.lightingModel = .constant
+                pane.multiply.contents = NSColor.white
+                pane.emission.contents = NSColor.black
+                pane.transparent.contents = nil
+                pane.transparencyMode = .aOne
+                pane.blendMode = .alpha
+                pane.writesToDepthBuffer = false
+                pane.isDoubleSided = true
+                paneMaterialReady = true
+            }
+            let tint = season.paneTint
+            pane.diffuse.contents = tint.color
+            pane.transparency = tint.alpha
+        }
+        JarSceneProps.meshNode(named: "WindowFrost", in: scene.rootNode)?.opacity = season == .winter ? 1 : 0
+    }
+
     /// Crossfades the window backdrop to the season's photo and retints the window light to match.
     private func applySeason(_ season: Season, animated: Bool) {
         if let light = scene.rootNode.childNode(withName: "light.window", recursively: true)?.light {
             light.color = season.windowLight
         }
+        tintWindowGlass(for: season)
         guard let backdrop = JarSceneProps.meshNode(named: "WinterBackdrop", in: scene.rootNode),
               let material = backdrop.geometry?.firstMaterial else { return }
         if winterBackdrop == nil { winterBackdrop = material.diffuse.contents }
@@ -627,6 +696,7 @@ final class JarSceneController {
         let node = items.remove(at: index).node
         itemCount = items.count
         heldBodies.removeAll { $0.node === node }
+        unfreezeAll()  // anything resting on it must be free to fall into the gap
         // Freeze it exactly where it is on screen, including mid-grow scale, before the body goes away.
         let presented = node.presentation
         node.removeAllActions()
@@ -713,6 +783,7 @@ final class JarSceneController {
         }
         startJitterWatch()
         startMotionTracking()
+        keepRendering()
     }
 
     func dropRandom() {
@@ -742,13 +813,18 @@ final class JarSceneController {
         if isInspecting { endInspecting() }
         if view != .shelf { selectMonth(nil) }
         currentView = view
+        keepRendering(for: 0.6)
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.6
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         cameraNode.simdPosition = view.position
         cameraNode.simdOrientation = Self.lookOrientation(from: view.position, to: view.target)
+        cameraNode.camera?.fieldOfView = view.fieldOfView  // the lens change rides the same eased move
         SCNTransaction.commit()
     }
+
+    /// The seal ritual's close-up, flight and shelf framings were composed for this lens.
+    static let ritualFieldOfView: CGFloat = 52
 
     private static func lookOrientation(from position: SIMD3<Float>, to target: SIMD3<Float>) -> simd_quatf {
         let probe = SCNNode()
@@ -888,6 +964,7 @@ final class JarSceneController {
     func beginSealRitual() -> Bool {
         guard !isRitualActive, !isInspecting else { return false }
         isRitualActive = true
+        keepRendering()
         selectMonth(nil)
         currentView = .desk
         removeFallenItems()
@@ -906,6 +983,7 @@ final class JarSceneController {
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         cameraNode.simdPosition = heroEye
         cameraNode.simdOrientation = Self.lookOrientation(from: heroEye, to: heroTarget)
+        cameraNode.camera?.fieldOfView = Self.ritualFieldOfView
         ritualLookTarget = heroTarget
         SCNTransaction.commit()
         return true
@@ -1058,7 +1136,10 @@ final class JarSceneController {
             let angle = Float(index) / Float(count) * 2 * .pi + Float.random(in: -0.18...0.18)
             let outward = SIMD3(cos(angle), 0, sin(angle))
             let start = SIMD3(jarBase.x, rimHeight, jarBase.z) + outward * Float(JarLayout.corkRadius + 0.6)
-            let end = start + outward * Float.random(in: 5...8.5) + SIMD3(0, Float.random(in: 2.5...6), 0)
+            // Stars thrown toward the camera rise a little less: seen from close up, their arc climbs fastest on
+            // screen, and it must stay below the top of the frame.
+            let towardCamera = max(0, outward.z)
+            let end = start + outward * Float.random(in: 5...8.5) + SIMD3(0, Float.random(in: 2.5...6) * (1 - 0.4 * towardCamera), 0)
             star.simdPosition = start
             star.simdScale = SIMD3(repeating: 0.35)
             star.simdEulerAngles = SIMD3(Float.random(in: -0.6...0.6), Float.random(in: 0...(2 * .pi)), Float.random(in: -0.6...0.6))
@@ -1133,23 +1214,70 @@ final class JarSceneController {
         guard isRitualActive, !anchors.shelfSlots.isEmpty else { return }
         let slot = anchors.shelfSlots[min(max(slotIndex, 0), anchors.shelfSlots.count - 1)]
 
-        // Cork rides on the jar.
-        let corkWorld = corkLidNode.presentation.worldTransform
+        // The handoff from the seated cork to the flight changes nothing on screen in its first frame: every swap here
+        // is instant and invisible (same transforms, same light, same materials), and every change of look (shelf
+        // fill, shadow, shelf glass and keepsake lift) eases in over the flight instead of popping at takeoff.
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        // Cork rides on the jar, exactly where it sits.
+        let corkWorld = corkLidNode.presentation.simdWorldTransform
         corkLidNode.removeAllActions()
         corkBody = corkLidNode.physicsBody
         corkLidNode.physicsBody = nil
         corkLidNode.removeFromParentNode()
         jarPivotNode.addChildNode(corkLidNode)
-        corkLidNode.transform = jarPivotNode.convertTransform(corkWorld, from: nil)
+        corkLidNode.simdWorldTransform = corkWorld
 
-        // Lit like the shelf jars from takeoff (shelf fill, no real-time shadow), so it looks the same on landing as
-        // the copy that replaces it.
+        // Lit by the flight fill (the shelf fill's twin, dark for now), so it can brighten to the shelf jars' look
+        // on the way and match the copy that replaces it on landing.
         flightLighting = []
         jarPivotNode.enumerateHierarchy { node, _ in
             flightLighting.append((node, node.categoryBitMask, node.castsShadow))
-            node.categoryBitMask |= JarSceneProps.shelfLightCategory
-            node.castsShadow = false
+            node.categoryBitMask |= Self.flightLightCategory
         }
+
+        // Its own copies of the glass, cork and keepsake materials, starting exactly as they are: the shop's jar
+        // finish stays on the desk jar's originals, which come back with the fresh jar.
+        flightGeometries = []
+        jarPivotNode.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry, let copy = geometry.copy() as? SCNGeometry else { return }
+            let isItem = node.parentChain.contains { $0.name?.hasPrefix("jarItem.") == true }
+            guard isItem || ["jar", "corkLid", "cork.brassRim"].contains(node.name ?? "") else { return }
+            copy.materials = geometry.materials.map { material in
+                let own = material.copy() as! SCNMaterial
+                if isItem {
+                    own.emission.contents = material.diffuse.contents
+                    own.emission.intensity = 0
+                }
+                return own
+            }
+            if !isItem { flightGeometries.append((node, geometry)) }
+            node.geometry = copy
+        }
+        SCNTransaction.commit()
+
+        // Over the flight: the shelf fill comes up, the shelf glass and keepsake lift ease in, and the jar's shadow
+        // on the desk fades as it lifts away.
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = Self.flightDuration
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        flightFill?.intensity = Self.shelfFillIntensity
+        jarPivotNode.enumerateHierarchy { node, _ in
+            guard let materials = node.geometry?.materials else { return }
+            for material in materials {
+                if material.name?.hasPrefix("jar.glass") == true {
+                    JarSceneProps.useShelfGlass(material)
+                } else if node.parentChain.contains(where: { $0.name?.hasPrefix("jarItem.") == true }) {
+                    material.emission.intensity = 0.3
+                }
+            }
+        }
+        SCNTransaction.commit()
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = Self.flightDuration * 0.35
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeIn)
+        windowLight?.shadowColor = NSColor(white: 0, alpha: 0)
+        SCNTransaction.commit()
 
         // The contents are archived with the month: the active jar is logically empty from now on.
         sealedItemNodes = items.map(\.node)
@@ -1199,28 +1327,61 @@ final class JarSceneController {
             camOrientations.append(NSValue(scnVector4: SCNVector4(q.imag.x, q.imag.y, q.imag.z, q.real)))
         }
 
-        // Model values jump to the end; the keyframes play from the start on top of them.
-        SCNTransaction.begin()
-        SCNTransaction.disableActions = true
-        jarPivotNode.simdPosition = end
-        jarPivotNode.simdScale = SIMD3(repeating: scale)
-        jarPivotNode.simdOrientation = endTurn
-        cameraNode.simdPosition = camEnd
-        cameraNode.simdOrientation = Self.lookOrientation(from: camEnd, to: camEndTarget)
-        SCNTransaction.commit()
+        // The model stays at the start pose while the keyframes play, held on their last frame when done; the end
+        // pose is committed only once the jar has landed (`settleFlight`). Setting it first would let a frame
+        // drawn before the keyframes attach show the jar already on the shelf and the camera already there.
+        pendingFlightEnd = FlightEnd(jarPosition: end, jarScale: scale, jarTurn: endTurn, cameraPosition: camEnd,
+                                     cameraOrientation: Self.lookOrientation(from: camEnd, to: camEndTarget))
         func keyframes(_ keyPath: String, _ values: [NSValue]) -> SCNAnimation {
             let animation = CAKeyframeAnimation(keyPath: keyPath)
             animation.values = values
             animation.duration = Self.flightDuration
             animation.calculationMode = .linear
             animation.timingFunction = CAMediaTimingFunction(name: .linear)
-            return SCNAnimation(caAnimation: animation)
+            let scnAnimation = SCNAnimation(caAnimation: animation)
+            scnAnimation.isRemovedOnCompletion = false
+            scnAnimation.fillsForward = true
+            return scnAnimation
         }
-        jarPivotNode.addAnimation(keyframes("position", jarPositions), forKey: "ritual.flight.position")
-        jarPivotNode.addAnimation(keyframes("scale", jarScales), forKey: "ritual.flight.scale")
-        jarPivotNode.addAnimation(keyframes("orientation", jarTurns), forKey: "ritual.flight.orientation")
-        cameraNode.addAnimation(keyframes("position", camPositions), forKey: "ritual.camera.position")
-        cameraNode.addAnimation(keyframes("orientation", camOrientations), forKey: "ritual.camera.orientation")
+        let landing = keyframes("position", camPositions)
+        landing.animationDidStop = { [weak self] _, _, finished in
+            guard finished else { return }
+            Task { @MainActor in self?.settleFlight() }
+        }
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        jarPivotNode.addAnimation(keyframes("position", jarPositions), forKey: Self.flightKeys[0])
+        jarPivotNode.addAnimation(keyframes("scale", jarScales), forKey: Self.flightKeys[1])
+        jarPivotNode.addAnimation(keyframes("orientation", jarTurns), forKey: Self.flightKeys[2])
+        cameraNode.addAnimation(landing, forKey: Self.flightKeys[3])
+        cameraNode.addAnimation(keyframes("orientation", camOrientations), forKey: Self.flightKeys[4])
+        SCNTransaction.commit()
+    }
+
+    private static let flightKeys = ["ritual.flight.position", "ritual.flight.scale", "ritual.flight.orientation",
+                                     "ritual.camera.position", "ritual.camera.orientation"]
+
+    /// Once landed: the model takes the flight's end pose and the held keyframes come off in the same transaction
+    /// (the same pose either way, so nothing moves), and the flight fill hands over to the shelf fill itself (equal
+    /// light by now). Safe to call more than once; the landing calls it, and so does anything that needs the pose.
+    private func settleFlight() {
+        guard let end = pendingFlightEnd else { return }
+        pendingFlightEnd = nil
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        jarPivotNode.simdPosition = end.jarPosition
+        jarPivotNode.simdScale = SIMD3(repeating: end.jarScale)
+        jarPivotNode.simdOrientation = end.jarTurn
+        cameraNode.simdPosition = end.cameraPosition
+        cameraNode.simdOrientation = end.cameraOrientation
+        for key in Self.flightKeys.prefix(3) { jarPivotNode.removeAnimation(forKey: key) }
+        for key in Self.flightKeys.suffix(2) { cameraNode.removeAnimation(forKey: key) }
+        for entry in flightLighting {
+            entry.node.categoryBitMask = (entry.node.categoryBitMask & ~Self.flightLightCategory) | JarSceneProps.shelfLightCategory
+            entry.node.castsShadow = false
+        }
+        flightFill?.intensity = 0
+        SCNTransaction.commit()
     }
 
     /// Where the camera settles while a sealed jar lands at `jarCenter`. A slot the Desk view already shows (the
@@ -1239,14 +1400,13 @@ final class JarSceneController {
 
     /// Whether a point sits comfortably inside the Desk view at the narrowest window (760 x 560), with a margin.
     private func isVisibleFromDesk(_ point: SIMD3<Float>) -> Bool {
-        guard let camera = cameraNode.camera else { return false }
         let desk = CameraView.desk
         var pose = simd_float4x4(Self.lookOrientation(from: desk.position, to: desk.target))
         pose.columns.3 = SIMD4(desk.position, 1)
         let view = pose.inverse
         let q = view * SIMD4(point, 1)
         guard q.z < 0 else { return false }
-        let tanHalf = Float(tan(camera.fieldOfView * .pi / 360))
+        let tanHalf = Float(tan(desk.fieldOfView * .pi / 360))
         let x = (q.x / -q.z) / (tanHalf * Float(760.0 / 560.0))
         let y = (q.y / -q.z) / tanHalf
         return abs(x) < 0.85 && abs(y) < 0.85
@@ -1256,6 +1416,7 @@ final class JarSceneController {
     /// exactly where it stands (real keepsakes, cork and sticker), replaces the generated jar for this session,
     /// and the flying original vanishes in the same frame, so nothing visibly changes.
     func revealSealedMonth(_ id: String) {
+        settleFlight()
         guard let shelfJar = shelfJarsNode.childNode(withName: JarSceneProps.monthJarPrefix + id, recursively: true) else {
             jarPivotNode.runAction(.fadeOut(duration: Self.crossfadeDuration))
             return
@@ -1263,10 +1424,22 @@ final class JarSceneController {
         let snapshot = jarPivotNode.clone()
         snapshot.name = "sealedJar"
         snapshot.removeAllAnimations()
+        // The real keepsakes (their models' meshes sit anywhere under each item node) go dim behind glass under
+        // the shelf's soft fill; lift them like the minis, on copies so the desk's shared materials stay as they are.
+        for item in snapshot.childNodes where item.name?.hasPrefix("jarItem.") == true {
+            item.enumerateHierarchy { node, _ in
+                guard let geometry = node.geometry?.copy() as? SCNGeometry else { return }
+                geometry.materials = geometry.materials.map { JarSceneProps.liftedForShelf($0) }
+                node.geometry = geometry
+            }
+        }
         snapshot.enumerateHierarchy { node, _ in
             // Its own glass, cork and rim: later shop changes to the active jar must not reach sealed history.
             if ["jar", "corkLid", "cork.brassRim"].contains(node.name ?? ""), let geometry = node.geometry?.copy() as? SCNGeometry {
                 geometry.materials = geometry.materials.map { $0.copy() as! SCNMaterial }
+                for glass in geometry.materials where glass.name?.hasPrefix("jar.glass") == true {
+                    JarSceneProps.useShelfGlass(glass)  // rougher on the shelf: no hard streak over the label
+                }
                 node.geometry = geometry
             }
             node.physicsBody = nil
@@ -1286,6 +1459,9 @@ final class JarSceneController {
     /// Stage 4b: a fresh, empty desk jar with its cork back on the desk, physics on again, and the camera gliding
     /// home to the Desk view. Call `endSealRitual()` once the glide has finished.
     func finishSealRitual() {
+        settleFlight()
+        for entry in flightGeometries { entry.node.geometry = entry.geometry }
+        flightGeometries = []
         for node in sealedItemNodes {
             node.removeAllActions()
             node.removeFromParentNode()
@@ -1328,12 +1504,15 @@ final class JarSceneController {
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         cameraNode.simdPosition = desk.position
         cameraNode.simdOrientation = Self.lookOrientation(from: desk.position, to: desk.target)
+        cameraNode.camera?.fieldOfView = desk.fieldOfView
+        windowLight?.shadowColor = Self.windowShadowColor  // the fresh jar's shadow returns as it fades in
         SCNTransaction.commit()
         currentView = .desk
     }
 
     func endSealRitual() {
         isRitualActive = false
+        keepRendering(for: 0.3)
     }
 
     // MARK: - Jar inspection
@@ -1348,6 +1527,7 @@ final class JarSceneController {
         guard currentView == .desk, !isInspecting, !isRitualActive else { return }
         isInspecting = true
         inspectionToken += 1
+        keepRendering()
         scene.physicsWorld.speed = 0
         releaseSpilledItems()
         for item in items where item.node.parent === jarPivotNode {
@@ -1412,6 +1592,9 @@ final class JarSceneController {
         }
         heldBodies.removeAll()
         scene.physicsWorld.speed = 1
+        startJitterWatch()
+        startMotionTracking()
+        keepRendering(for: 0.5)
         contentsChanged(settling: true)  // the contents may have shifted while held
     }
 
@@ -1497,6 +1680,11 @@ final class JarSceneController {
                 try? await Task.sleep(for: .milliseconds(16))
                 guard let self else { return }
                 self.sampleMotion()
+                if !self.hasLiveBodies {  // no falling keepsakes, so no impacts to hear
+                    self.motionTrackingRunning = false
+                    self.motion = [:]
+                    return
+                }
             }
         }
     }
@@ -1563,13 +1751,28 @@ final class JarSceneController {
         var positions: [SIMD3<Float>] = []
         var orientations: [simd_quatf] = []
         var level = 0
+        var stillSamples = 0
+        /// When watching (re)started: the item's drop, or the moment it was unfrozen.
+        var since = ContinuousClock.now
     }
 
     static let jitterSampleInterval: Duration = .milliseconds(200)
     /// Samples per judgement window (8 × 0.2 s = 1.6 s).
     static let jitterWindow = 8
     /// Damping per calm level: level 0 is the item's normal body.
-    private static let calmDamping: [(linear: CGFloat, angular: CGFloat)] = [(0.08, 0.35), (0.6, 0.85), (0.9, 0.97), (0.98, 0.995)]
+    private static let calmDamping: [(linear: CGFloat, angular: CGFloat)] = [(0.4, 0.55), (0.7, 0.88), (0.9, 0.97), (0.98, 0.995)]
+    static let itemFriction: CGFloat = 0.8
+    static let itemRestitution: CGFloat = 0.08
+
+    /// Settling: a charm that has stayed still this long (by `stillDistance` / `stillTurn` per sample) is frozen in
+    /// place as a static body, so a finished pile sits perfectly still. `settleTimeout` after it was dropped (or set
+    /// moving again), a charm that is merely creeping (under `creepDistance` per sample) is frozen too. New drops
+    /// stay dynamic and land on it.
+    static let stillSamples = 6  // × 0.2 s = 1.2 s
+    static let stillDistance: Float = 0.04
+    static let stillTurn: Float = 0.02
+    static let settleTimeout: Duration = .seconds(3)
+    static let creepDistance: Float = 0.3
 
     /// Off only for measuring the raw physics in tests.
     static var jitterWatchEnabled = true
@@ -1582,8 +1785,46 @@ final class JarSceneController {
                 try? await Task.sleep(for: Self.jitterSampleInterval)
                 guard let self else { return }  // held only for the sample, never across the sleep
                 self.sampleJitter()
+                if !self.hasLiveBodies {  // everything frozen: nothing to watch until the next drop
+                    self.jitterWatchRunning = false
+                    return
+                }
             }
         }
+    }
+
+    /// True while any keepsake has a dynamic body (falling, settling, not yet frozen) or is held with the jar.
+    private var hasLiveBodies: Bool {
+        !heldBodies.isEmpty || items.contains { $0.node.physicsBody?.type == .dynamic }
+    }
+
+    /// Asks for continuous drawing now and for at least `seconds` more (plus `renderTail`); it stops by itself once
+    /// the scene is still. Called for anything physics-driven or timed outside SceneKit; SceneKit's own eased
+    /// changes redraw on their own, and the transitions call this too so their frames are never throttled.
+    func keepRendering(for seconds: Double = 0) {
+        let until = ContinuousClock.now + .milliseconds(Int(seconds * 1000)) + Self.renderTail
+        if until > renderAwakeUntil { renderAwakeUntil = until }
+        setRenderDemand(true)
+        guard !renderIdleWatchRunning else { return }
+        renderIdleWatchRunning = true
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self else { return }
+                let busy = self.isRitualActive || self.isInspecting || self.hasLiveBodies || ContinuousClock.now < self.renderAwakeUntil
+                if !busy {
+                    self.setRenderDemand(false)
+                    self.renderIdleWatchRunning = false
+                    return
+                }
+            }
+        }
+    }
+
+    private func setRenderDemand(_ on: Bool) {
+        guard on != needsContinuousRendering else { return }
+        needsContinuousRendering = on
+        onRenderDemandChanged?(on)
     }
 
     private func sampleJitter() {
@@ -1591,12 +1832,35 @@ final class JarSceneController {
         jitterTracks = jitterTracks.filter { live.contains($0.key) }
         guard scene.physicsWorld.speed > 0, !isInspecting, !isRitualActive else { return }
         for item in items {
-            guard let body = item.node.physicsBody, item.node.parent === jarPivotNode,
+            // Every keepsake freezes once still, also one that spilled onto the desk (so physics, and with it the
+            // view's drawing, can rest); the calming levels below only apply inside the jar.
+            guard let body = item.node.physicsBody, body.type != .static,
                   item.spawnedAt.duration(to: .now) > .seconds(1.5) else { continue }
             var track = jitterTracks[item.id] ?? JitterTrack()
             let presented = item.node.presentation
             track.positions.append(presented.simdWorldPosition)
             track.orientations.append(presented.simdWorldOrientation)
+            if track.positions.count >= 2 {
+                let n = track.positions.count
+                let moved = simd_distance(track.positions[n - 1], track.positions[n - 2])
+                let turned = Self.angle(between: track.orientations[n - 1], and: track.orientations[n - 2])
+                // Exactly no motion while the engine doesn't call the body resting means physics didn't step (the
+                // view isn't drawing, e.g. its window is minimized): that's no evidence of settling, so a charm in
+                // mid-air is never frozen there.
+                let simulated = moved > 0 || turned > 0 || body.isResting
+                track.stillSamples = simulated && moved < Self.stillDistance && turned < Self.stillTurn ? track.stillSamples + 1 : 0
+                let timedOut = simulated && track.since.duration(to: .now) > Self.settleTimeout && moved < Self.creepDistance
+                if track.stillSamples >= Self.stillSamples || timedOut {
+                    freeze(item.node, body)
+                    jitterTracks[item.id] = JitterTrack()
+                    continue
+                }
+            }
+            guard item.node.parent === jarPivotNode else {
+                if track.positions.count > 2 { track.positions.removeFirst(); track.orientations.removeFirst() }
+                jitterTracks[item.id] = track
+                continue
+            }
             if track.positions.count > Self.jitterWindow {
                 track.positions.removeFirst()
                 track.orientations.removeFirst()
@@ -1631,6 +1895,40 @@ final class JarSceneController {
         }
     }
 
+    /// Pins a settled charm exactly where it rests: velocities cleared, body made static.
+    private func freeze(_ node: SCNNode, _ body: SCNPhysicsBody) {
+        let transform = node.presentation.simdTransform
+        node.physicsBody = nil
+        node.simdTransform = transform
+        body.velocity = SCNVector3Zero
+        body.angularVelocity = SCNVector4Zero
+        body.type = .static
+        node.physicsBody = body
+    }
+
+    /// Lets every frozen charm move again (normal damping), e.g. when one is taken out from under the others.
+    /// They settle and freeze again on their own.
+    private func unfreezeAll() {
+        for item in items {
+            guard let body = item.node.physicsBody, body.type == .static else { continue }
+            let transform = item.node.presentation.simdTransform
+            item.node.physicsBody = nil
+            item.node.simdTransform = transform
+            body.type = .dynamic
+            body.velocity = SCNVector3Zero
+            body.angularVelocity = SCNVector4Zero
+            Self.applyCalm(0, to: body)
+            item.node.physicsBody = body
+            jitterTracks[item.id] = JitterTrack()
+        }
+        startJitterWatch()
+        startMotionTracking()
+        keepRendering()
+    }
+
+    /// How many charms are frozen in place (for tests and diagnostics).
+    var frozenCount: Int { items.count { $0.node.physicsBody?.type == .static } }
+
     private static func applyCalm(_ level: Int, to body: SCNPhysicsBody) {
         let damping = calmDamping[level]
         body.damping = damping.linear
@@ -1645,10 +1943,11 @@ final class JarSceneController {
     private func makeBody(for prototype: ItemPrototype) -> SCNPhysicsBody {
         let body = SCNPhysicsBody(type: .dynamic, shape: prototype.physicsShape)
         body.mass = prototype.item.mass
-        body.friction = 0.7
-        body.restitution = 0.15
-        body.damping = 0.08
-        body.angularDamping = 0.35
+        // Grippy and barely bouncy, with enough damping that a charm lands and stops instead of skittering about.
+        body.friction = Self.itemFriction
+        body.restitution = Self.itemRestitution
+        body.damping = Self.calmDamping[0].linear
+        body.angularDamping = Self.calmDamping[0].angular
         body.allowsResting = true
         body.contactTestBitMask = Int(bitPattern: SCNPhysicsCollisionCategory.all.rawValue)  // report contacts, for the impact sounds
         // Continuous collision detection kicks in once an item moves more than its thinnest half-extent per step.
@@ -1742,10 +2041,12 @@ final class JarSceneController {
         window.orthographicScale = 70
         window.zNear = 1
         window.zFar = 400
-        window.shadowMapSize = CGSize(width: 2048, height: 2048)
-        window.shadowSampleCount = 24
+        // 1024² over the 140 cm frustum with 16 samples: under the 5 cm soft radius it matches 2048² / 24 samples
+        // (mean difference 0.05 of 255) at a quarter of the shadow map and a third fewer samples per pixel.
+        window.shadowMapSize = CGSize(width: 1024, height: 1024)
+        window.shadowSampleCount = 16
         window.shadowRadius = 5  // soft edges, like the baked shadows
-        window.shadowColor = NSColor(white: 0, alpha: 0.28)  // light, to blend with the baked coaster shadow
+        window.shadowColor = Self.windowShadowColor
         // Deferred: shadows are applied as a screen-space pass, so they also darken the unlit baked desk (which
         // ignores lights). Only the active jar's cork and keepsakes cast them; the shelf props don't, so
         // nothing throws stray shadows onto the baked walls.
@@ -1776,6 +2077,13 @@ final class JarSceneController {
     static let shelfFillPosition = SCNVector3(-4, 66, 44)
     static let shelfFillTarget = SCNVector3(66, 30, -10)
 
+    /// Light, to blend with the baked coaster shadow.
+    static let windowShadowColor = NSColor(white: 0, alpha: 0.28)
+    /// Lights only the flying sealed jar: the shelf fill's twin, which brightens from dark over the flight.
+    static let flightLightCategory = 1 << 3
+    private var windowLight: SCNLight? { scene.rootNode.childNode(withName: "light.window", recursively: false)?.light }
+    private var flightFill: SCNLight? { scene.rootNode.childNode(withName: "light.flightFill", recursively: false)?.light }
+
     private func addShelfFill() {
         let light = SCNLight()
         light.type = .spot
@@ -1787,6 +2095,11 @@ final class JarSceneController {
         light.castsShadow = false
         light.categoryBitMask = JarSceneProps.shelfLightCategory
         addLight(light, named: "light.shelfFill", at: Self.shelfFillPosition, lookingAt: Self.shelfFillTarget)
+
+        let twin = light.copy() as! SCNLight
+        twin.intensity = 0
+        twin.categoryBitMask = Self.flightLightCategory
+        addLight(twin, named: "light.flightFill", at: Self.shelfFillPosition, lookingAt: Self.shelfFillTarget)
     }
 
     private func addLight(_ light: SCNLight, named name: String, at position: SCNVector3, lookingAt target: SCNVector3) {
@@ -1800,7 +2113,7 @@ final class JarSceneController {
 
     fileprivate static func makeCameraNode() -> SCNNode {
         let camera = SCNCamera()
-        camera.fieldOfView = 52
+        camera.fieldOfView = CameraView.desk.fieldOfView
         // A tight depth range keeps depth precision high at desk scale.
         camera.zNear = 2
         camera.zFar = 800
@@ -1811,8 +2124,14 @@ final class JarSceneController {
         camera.saturation = 0.94
         camera.vignettingIntensity = 0.3  // gentle: a stronger vignette muddies the shelf corner
         camera.vignettingPower = 1.0
-        // SSAO stays off: on the large back wall it bands and smudges, and the key light's soft shadows already ground the items.
-        camera.screenSpaceAmbientOcclusionIntensity = 0
+        // SSAO grounds the lit props: charms against each other and the glass floor, the cork and the felt mat
+        // where they meet the coaster and desk. The baked room is unlit, so it never smudges the walls. A tight
+        // radius (centimeters) and depth threshold keep it to crisp contact shading with no halos.
+        camera.screenSpaceAmbientOcclusionIntensity = 0.7
+        camera.screenSpaceAmbientOcclusionRadius = 3
+        camera.screenSpaceAmbientOcclusionBias = 0.03
+        camera.screenSpaceAmbientOcclusionDepthThreshold = 0.2
+        camera.screenSpaceAmbientOcclusionNormalThreshold = 0.3
 
         let node = SCNNode()
         node.name = "camera"
@@ -1842,5 +2161,14 @@ nonisolated final class ContactSoundRelay: NSObject, SCNPhysicsContactDelegate {
         if lastForward.count > 200 { lastForward = lastForward.filter { now - $0.value < 1 } }
         let controller = controller
         Task { @MainActor in controller?.contactBegan(nameA, nameB) }
+    }
+}
+
+private extension SCNNode {
+    /// This node and its ancestors, nearest first.
+    var parentChain: [SCNNode] {
+        var chain: [SCNNode] = [], node: SCNNode? = self
+        while let current = node { chain.append(current); node = current.parent }
+        return chain
     }
 }

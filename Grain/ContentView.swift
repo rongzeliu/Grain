@@ -201,18 +201,13 @@ private struct JarCounter: View {
     }
 }
 
-/// Hosts the SceneKit view. It reads nothing that changes, so drops, the item counter and view
+/// Hosts the SceneKit view (drawing on demand, see `JarSceneView`). It reads nothing that changes, so drops, the item counter and view
 /// switches never rebuild it. Free camera control is off so the room framing can't be broken.
 private struct JarStage: View {
     let jar: JarSceneController
 
     var body: some View {
-        SceneView(
-            scene: jar.scene,
-            pointOfView: jar.cameraNode,
-            options: [.rendersContinuously],
-            antialiasingMode: .multisampling4X
-        )
+        JarSceneView(jar: jar)
     }
 }
 

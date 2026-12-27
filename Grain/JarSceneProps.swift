@@ -17,9 +17,12 @@ enum JarLayout {
 
     static let deskTopY: CGFloat = 0
 
-    // Active jar: 16 cm outer diameter, 19 cm tall.
-    static let active = JarShape(innerRadius: 7.65, wallThickness: 0.35, height: 0.19 * m, baseThickness: 1.0,
-                                 heel: 1.3, innerFillet: 0.5, beadHeight: 1.5, beadBulge: 0.2)
+    // Active jar: a shouldered wide-mouth apothecary jar, 16 cm across the body and 19 cm tall. The body runs
+    // straight up to 14 cm, rounds in over the shoulder to a 13.8 cm neck with a rolled, beaded lip, and stands on
+    // a thick 1.6 cm glass base.
+    static let active = JarShape(innerRadius: 7.65, wallThickness: 0.35, height: 0.19 * m, baseThickness: 1.6,
+                                 heel: 1.3, innerFillet: 0.5, beadHeight: 1.3, beadBulge: 0.3,
+                                 shoulderStart: 14.0, shoulderEnd: 16.2, neckInnerRadius: 6.55)
     static var innerRadius: CGFloat { active.innerRadius }
     static var outerRadius: CGFloat { active.outerRadius }
     static var height: CGFloat { active.height }
@@ -27,8 +30,8 @@ enum JarLayout {
     /// The jar stands a hair above its anchor (the coaster top) so the glass never z-fights with the wood.
     static let jarLift: CGFloat = 0.05
 
-    // Cork lid
-    static let corkRadius = 0.075 * m
+    // Cork lid: sized to the neck, 1.5 mm inside the glass all round.
+    static let corkRadius: CGFloat = 6.4
     static let corkHeight = 0.025 * m
     static let corkTilt: CGFloat = 25 * .pi / 180
 
@@ -104,7 +107,16 @@ struct JarShape {
     var innerFillet: CGFloat
     var beadHeight: CGFloat
     var beadBulge: CGFloat
+    /// Optional shoulder: where the body starts rounding in, where the neck begins, and the neck's inner radius.
+    /// Without them the jar is a straight cylinder up to its lip.
+    var shoulderStart: CGFloat? = nil
+    var shoulderEnd: CGFloat? = nil
+    var neckInnerRadius: CGFloat? = nil
     var outerRadius: CGFloat { innerRadius + wallThickness }
+    var neckRadius: CGFloat { neckInnerRadius ?? innerRadius }
+    var hasShoulder: Bool { (shoulderEnd ?? 0) > (shoulderStart ?? 0) && neckRadius < innerRadius }
+    /// The shoulder's radius ease (0 at the body, 1 at the neck): vertical where it meets the wall and the neck.
+    static func shoulderEase(_ t: CGFloat) -> CGFloat { (1 - cos(.pi * t)) / 2 }
 }
 
 enum JarSceneProps {
@@ -267,8 +279,8 @@ enum JarSceneProps {
         let group = SCNNode()
         group.name = "monthJars"
         let shape = JarLayout.active
-        let jarGeometry = latheGeometry(profile: jarProfile(shape), segments: 72)
-        jarGeometry.materials = [glassMaterial()]
+        let jarGeometry = jarGeometry(segments: 72)
+        jarGeometry.materials = [glassMaterial(shelf: true), glassMaterial(base: true, shelf: true)]
         let cork = SCNCylinder(radius: JarLayout.corkRadius, height: JarLayout.corkHeight)
         cork.materials = [corkMaterial()]
 
@@ -360,7 +372,7 @@ enum JarSceneProps {
             case .academic: SCNBox(width: size * 1.15, height: size * 0.45, length: size * 0.85, chamferRadius: size * 0.06)
             case .creative: SCNCylinder(radius: size * 0.48, height: size * 0.7)
             }
-            geometry.materials = [matte(pillar.nsColor, name: "monthJar.mini.\(pillar.rawValue)")]
+            geometry.materials = [miniMaterial(for: pillar)]
             let mini = SCNNode(geometry: geometry)
             let angle = CGFloat(slot) / CGFloat(perLayer) * 2 * .pi + CGFloat(layer) * 0.63 + CGFloat.random(in: -0.2...0.2, using: &rng)
             let radius = min(shape.innerRadius - size * 0.62, 3.4) * CGFloat.random(in: 0.75...1, using: &rng)
@@ -370,6 +382,19 @@ enum JarSceneProps {
                                           CGFloat.random(in: -0.25...0.25, using: &rng))
             jar.addChildNode(mini)
         }
+    }
+
+    /// Shelf minis are small and far away, behind glass, under a soft fill: on plain matte they read as dark grey
+    /// lumps. A touch more saturation and brightness, a little lower roughness for shape, and a faint lift from
+    /// their own color (well short of a glow, like the cork's) keep each pillar's color recognizable.
+    private static func miniMaterial(for pillar: Pillar) -> SCNMaterial {
+        let base = pillar.nsColor.usingColorSpace(.sRGB) ?? pillar.nsColor
+        let color = NSColor(hue: base.hueComponent, saturation: min(1, base.saturationComponent * 1.18),
+                            brightness: min(1, base.brightnessComponent * 1.1), alpha: 1)
+        let material = matte(color, name: "monthJar.mini.\(pillar.rawValue)", roughness: 0.7)
+        material.emission.contents = color
+        material.emission.intensity = 0.28
+        return material
     }
 
     /// A strip of cylinder wall (centered on +z) carrying a kraft label texture.
@@ -480,8 +505,8 @@ enum JarSceneProps {
     // MARK: - Active glass jar
 
     static func makeJar() -> SCNNode {
-        let geometry = latheGeometry(profile: jarProfile(JarLayout.active), segments: 120)
-        geometry.materials = [glassMaterial()]
+        let geometry = jarGeometry(segments: 120)
+        geometry.materials = [glassMaterial(), glassMaterial(base: true)]
 
         // Built with its base center at the origin; the controller places it on the jar anchor.
         let jar = node(geometry, "jar", at: SCNVector3(0, 0, 0),
@@ -491,57 +516,146 @@ enum JarSceneProps {
         return jar
     }
 
-    static func glassMaterial() -> SCNMaterial {
+    /// The jar's lathed glass, with its thick base as a second element.
+    static func jarGeometry(segments: Int) -> SCNGeometry {
+        let shape = JarLayout.active
+        return latheGeometry(profile: jarProfile(shape), segments: segments, baseBelow: shape.baseThickness + 0.05)
+    }
+
+    /// Glass looks (body color, opacity facing the viewer, roughness) for the Shop's jar finishes.
+    struct GlassLook {
+        var color: NSColor
+        var alpha: CGFloat
+        var roughness: CGFloat
+
+        static let clear = GlassLook(color: NSColor(srgbRed: 0.93, green: 0.97, blue: 0.95, alpha: 1), alpha: 0.07, roughness: 0.08)
+        static let amber = GlassLook(color: NSColor(srgbRed: 0.99, green: 0.82, blue: 0.55, alpha: 1), alpha: 0.13, roughness: 0.08)
+        static let frosted = GlassLook(color: NSColor(srgbRed: 0.97, green: 0.97, blue: 0.96, alpha: 1), alpha: 0.24, roughness: 0.5)
+
+        /// The thick base: the same glass, darker and denser, as light travels through more of it.
+        var base: GlassLook {
+            GlassLook(color: color.blended(withFraction: 0.22, of: NSColor(srgbRed: 0.35, green: 0.48, blue: 0.42, alpha: 1)) ?? color,
+                      alpha: min(alpha * 2.6, 0.6), roughness: roughness)
+        }
+    }
+
+    /// Grazing-angle Fresnel: the glass is clear where you look straight through it and denser, brighter and more
+    /// reflective toward the silhouette, the way thick glass reads against a window. Faces turned away from the
+    /// viewer (the far wall seen through the near one) get the same falloff.
+    private static let fresnelShader = """
+        #pragma arguments
+        float fresnelPower;
+        float edgeAlpha;
+        float edgeLift;
+        #pragma body
+        float facing = abs(dot(normalize(_surface.normal), normalize(_surface.view)));
+        float f = pow(1.0 - facing, fresnelPower);
+        float a = max(_output.color.a, 0.001);
+        float newA = mix(_output.color.a, max(edgeAlpha, _output.color.a), f);
+        float3 edge = mix(float3(1.0), _surface.diffuse.rgb, 0.55) * edgeLift * f;
+        _output.color.rgb = _output.color.rgb * (newA / a) + edge * newA;
+        _output.color.a = newA;
+        """
+
+    /// Physically based glass: low roughness so the shoulders and lip catch soft highlights from the environment
+    /// and the window light, Fresnel toward the edges (above), alpha blended without depth writes so the far wall
+    /// shows through. `base` is the thick base's denser glass. Shelf jars use a rougher surface, so a light can't
+    /// draw a hard white streak down their glass over the label.
+    static func glassMaterial(base: Bool = false, shelf: Bool = false, look: GlassLook = .clear) -> SCNMaterial {
         let glass = SCNMaterial()
-        glass.name = "jar.glass"
+        glass.name = base ? "jar.glass.base" : "jar.glass"
         glass.lightingModel = .physicallyBased
-        glass.diffuse.contents = NSColor(srgbRed: 0.93, green: 0.97, blue: 0.95, alpha: 1)
         glass.metalness.contents = NSNumber(value: 0)
-        glass.roughness.contents = NSNumber(value: 0.12)
         // PBR ignores the scalar `transparency`; opacity has to come through the `transparent` slot.
-        glass.transparent.contents = NSColor(white: 1, alpha: 0.13)
         glass.transparencyMode = .aOne
         glass.blendMode = .alpha
         // Without depth writes both the near and far walls blend, so the back rim shows through like real glass.
         // Items are opaque and drawn first, so they still hide the glass behind them.
         glass.writesToDepthBuffer = false
         glass.isDoubleSided = false
+        glass.shaderModifiers = [.fragment: fresnelShader]
+        glass.setValue(NSNumber(value: 3.0), forKey: "fresnelPower")
+        glass.setValue(NSNumber(value: base ? 0.42 : 0.5), forKey: "edgeAlpha")
+        glass.setValue(NSNumber(value: base ? 0.15 : (shelf ? 0.25 : 0.4)), forKey: "edgeLift")
+        apply(base ? look.base : look, to: glass, shelf: shelf)
         return glass
     }
 
-    /// Static compound collider: a ring of thick box segments for the walls (thin near the lip so items
-    /// cannot rest on an invisible ledge) and a thick slab whose top is the glass floor.
+    /// Turns a desk-jar glass material (a sealed jar's copy) into the shelf version: rougher, softer edges.
+    static func useShelfGlass(_ glass: SCNMaterial) {
+        let roughness = (glass.roughness.contents as? NSNumber)?.doubleValue ?? 0.08
+        glass.roughness.contents = NSNumber(value: max(roughness, 0.36))
+        glass.setValue(NSNumber(value: glass.name == "jar.glass.base" ? 0.15 : 0.25), forKey: "edgeLift")
+    }
+
+    /// A copy of a keepsake material with a faint lift from its own color, so it reads on the shelf.
+    static func liftedForShelf(_ material: SCNMaterial) -> SCNMaterial {
+        let copy = material.copy() as! SCNMaterial
+        copy.emission.contents = material.diffuse.contents
+        copy.emission.intensity = 0.3
+        return copy
+    }
+
+    /// Sets a glass look on a material made by `glassMaterial`.
+    static func apply(_ look: GlassLook, to glass: SCNMaterial, shelf: Bool = false) {
+        glass.diffuse.contents = look.color
+        glass.transparent.contents = NSColor(white: 1, alpha: look.alpha)
+        glass.roughness.contents = NSNumber(value: Double(shelf ? max(look.roughness, 0.36) : look.roughness))
+    }
+
+    /// Static compound collider following the glass inside: rings of thick box segments up the body, tilted
+    /// bands along the shoulder, a thin ring in the neck (thin so items cannot rest on an invisible ledge at the
+    /// lip), and a thick slab whose top is the glass floor (the top of the thick base).
     static func makeJarPhysicsBody() -> SCNPhysicsBody {
+        let shape = JarLayout.active
         var shapes: [SCNPhysicsShape] = []
         var transforms: [NSValue] = []
         let segments = JarLayout.colliderSegments
-        let innerFace = JarLayout.innerRadius - JarLayout.colliderInset
+        let inset = JarLayout.colliderInset
+        let innerFace = shape.innerRadius - inset
 
-        func addRing(thickness: CGFloat, from bottom: CGFloat, to top: CGFloat) {
-            let width = 2 * (innerFace + thickness) * tan(.pi / CGFloat(segments)) + 0.1
-            let box = SCNBox(width: width, height: top - bottom, length: thickness, chamferRadius: 0)
-            let shape = SCNPhysicsShape(geometry: box, options: nil)
+        /// One band of segments whose inner face runs from (r0, y0) to (r1, y1) in the profile plane.
+        func addBand(from r0: CGFloat, _ y0: CGFloat, to r1: CGFloat, _ y1: CGFloat, thickness: CGFloat) {
+            let dr = Float(r1 - r0), dy = Float(y1 - y0)
+            let length = (dr * dr + dy * dy).squareRoot()
+            let width = 2 * (max(r0, r1) + thickness) * tan(.pi / CGFloat(segments)) + 0.1
+            let box = SCNBox(width: width, height: CGFloat(length), length: thickness, chamferRadius: 0)
+            let physics = SCNPhysicsShape(geometry: box, options: nil)
             for index in 0..<segments {
-                let theta = 2 * CGFloat.pi * CGFloat(index) / CGFloat(segments)
-                let placement = SCNNode()
-                placement.position = SCNVector3((innerFace + thickness / 2) * cos(theta),
-                                                (bottom + top) / 2,
-                                                (innerFace + thickness / 2) * sin(theta))
-                // Local +Z (the box's thickness) points radially outward.
-                placement.eulerAngles.y = .pi / 2 - theta
-                shapes.append(shape)
-                transforms.append(NSValue(scnMatrix4: placement.transform))
+                let theta = 2 * Float.pi * Float(index) / Float(segments)
+                let radial = SIMD3<Float>(cos(theta), 0, sin(theta))
+                // Box Y runs along the glass, box Z points out of the cavity into the glass, X completes the frame.
+                let along = (dr * radial + SIMD3(0, dy, 0)) / length
+                let out = (dy * radial - SIMD3(0, dr, 0)) / length
+                let side = simd_cross(along, out)
+                let middle = Float((r0 + r1) / 2) * radial + SIMD3(0, Float((y0 + y1) / 2), 0) + out * Float(thickness / 2)
+                let matrix = simd_float4x4(columns: (SIMD4(side, 0), SIMD4(along, 0), SIMD4(out, 0), SIMD4(middle, 1)))
+                shapes.append(physics)
+                transforms.append(NSValue(scnMatrix4: SCNMatrix4(matrix)))
             }
         }
 
-        let lipStart = JarLayout.height - JarLayout.colliderLipHeight
-        addRing(thickness: JarLayout.colliderThickness, from: 0, to: lipStart)
-        addRing(thickness: JarLayout.colliderLipThickness, from: lipStart, to: JarLayout.height)
+        if shape.hasShoulder, let s0 = shape.shoulderStart, let s1 = shape.shoulderEnd {
+            let neckFace = shape.neckRadius - inset
+            addBand(from: innerFace, 0, to: innerFace, s0, thickness: JarLayout.colliderThickness)
+            let bands = 5
+            for band in 0..<bands {
+                let t0 = CGFloat(band) / CGFloat(bands), t1 = CGFloat(band + 1) / CGFloat(bands)
+                addBand(from: innerFace + (neckFace - innerFace) * JarShape.shoulderEase(t0), s0 + (s1 - s0) * t0,
+                        to: innerFace + (neckFace - innerFace) * JarShape.shoulderEase(t1), s0 + (s1 - s0) * t1,
+                        thickness: 1.5)
+            }
+            addBand(from: neckFace, s1, to: neckFace, shape.height, thickness: JarLayout.colliderLipThickness)
+        } else {
+            let lipStart = shape.height - JarLayout.colliderLipHeight
+            addBand(from: innerFace, 0, to: innerFace, lipStart, thickness: JarLayout.colliderThickness)
+            addBand(from: innerFace, lipStart, to: innerFace, shape.height, thickness: JarLayout.colliderLipThickness)
+        }
 
         let slabHeight: CGFloat = 4
         let slab = SCNCylinder(radius: innerFace + JarLayout.colliderThickness, height: slabHeight)
         shapes.append(SCNPhysicsShape(geometry: slab, options: nil))
-        transforms.append(NSValue(scnMatrix4: SCNMatrix4MakeTranslation(0, JarLayout.baseThickness - slabHeight / 2, 0)))
+        transforms.append(NSValue(scnMatrix4: SCNMatrix4MakeTranslation(0, shape.baseThickness - slabHeight / 2, 0)))
 
         let body = SCNPhysicsBody(type: .static, shape: SCNPhysicsShape(shapes: shapes, transforms: transforms))
         body.friction = 0.35
@@ -551,8 +665,9 @@ enum JarSceneProps {
 
     // MARK: - Lathe
 
-    /// Jar cross-section as (radius, height) pairs: outer base, rounded heel, straight wall, a gentle bead
-    /// below a rolled lip, then down the inside to the floor. Height 0 is the jar's base.
+    /// Jar cross-section as (radius, height) pairs: outer base, rounded heel, straight wall, the rounded shoulder
+    /// into the neck (if any), a gentle bead below a rolled lip, then down the inside (neck, shoulder, wall) to the
+    /// floor. Height 0 is the jar's base.
     static func jarProfile(_ shape: JarShape) -> [CGPoint] {
         let rIn = shape.innerRadius
         let rOut = shape.outerRadius
@@ -563,15 +678,33 @@ enum JarSceneProps {
         let lip = shape.wallThickness / 2
         let beadHeight = shape.beadHeight
         let beadBulge = shape.beadBulge
+        let neckIn = shape.neckRadius
+        let neckOut = neckIn + shape.wallThickness
+        let shoulderSteps = 18
 
         var points: [CGPoint] = [CGPoint(x: 0, y: 0), CGPoint(x: (rOut - heel) / 2, y: 0)]
         points += arc(center: CGPoint(x: rOut - heel, y: heel), radius: heel, from: -.pi / 2, to: 0, steps: 10)
-        points.append(CGPoint(x: rOut, y: h - beadHeight))
+        if shape.hasShoulder, let s0 = shape.shoulderStart, let s1 = shape.shoulderEnd {
+            points.append(CGPoint(x: rOut, y: s0))
+            for step in 1...shoulderSteps {
+                let t = CGFloat(step) / CGFloat(shoulderSteps)
+                points.append(CGPoint(x: rOut + (neckOut - rOut) * JarShape.shoulderEase(t), y: s0 + (s1 - s0) * t))
+            }
+        }
+        points.append(CGPoint(x: neckOut, y: h - beadHeight))
         for step in 1...12 {
             let t = CGFloat(step) / 12
-            points.append(CGPoint(x: rOut + beadBulge * sin(.pi * t), y: h - beadHeight + t * (beadHeight - lip)))
+            points.append(CGPoint(x: neckOut + beadBulge * sin(.pi * t), y: h - beadHeight + t * (beadHeight - lip)))
         }
-        points += arc(center: CGPoint(x: rIn + lip, y: h - lip), radius: lip, from: 0, to: .pi, steps: 12).dropFirst()
+        points += arc(center: CGPoint(x: neckIn + lip, y: h - lip), radius: lip, from: 0, to: .pi, steps: 12).dropFirst()
+        if shape.hasShoulder, let s0 = shape.shoulderStart, let s1 = shape.shoulderEnd {
+            // The inside follows the outside, one wall thickness in.
+            points.append(CGPoint(x: neckIn, y: s1))
+            for step in stride(from: shoulderSteps - 1, through: 0, by: -1) {
+                let t = CGFloat(step) / CGFloat(shoulderSteps)
+                points.append(CGPoint(x: rIn + (neckIn - rIn) * JarShape.shoulderEase(t), y: s0 + (s1 - s0) * t))
+            }
+        }
         points.append(CGPoint(x: rIn, y: base + innerFillet))
         points += arc(center: CGPoint(x: rIn - innerFillet, y: base + innerFillet), radius: innerFillet,
                       from: 0, to: -.pi / 2, steps: 6).dropFirst()
@@ -589,7 +722,7 @@ enum JarSceneProps {
 
     /// Revolves a profile around +Y. Normals come from the profile tangent; the profile's travel direction
     /// keeps the solid on its left, so (dy, -dr) always points out of the glass.
-    static func latheGeometry(profile: [CGPoint], segments: Int) -> SCNGeometry {
+    static func latheGeometry(profile: [CGPoint], segments: Int, baseBelow: CGFloat? = nil) -> SCNGeometry {
         var profileNormals: [CGPoint] = []
         for index in profile.indices {
             let previous = profile[max(index - 1, 0)]
@@ -612,21 +745,27 @@ enum JarSceneProps {
             }
         }
 
+        // With `baseBelow`, rows entirely below that height (the thick base: bottom, heel and floor) form a second
+        // element, so the base can carry its own, denser glass.
         var indices: [Int32] = []
+        var baseIndices: [Int32] = []
         indices.reserveCapacity((profile.count - 1) * segments * 6)
         for row in 0..<(profile.count - 1) {
+            let isBase = baseBelow.map { max(profile[row].y, profile[row + 1].y) <= $0 } ?? false
             for step in 0..<segments {
                 let a = Int32(row * ring + step)
                 let b = a + 1
                 let c = a + Int32(ring)
                 let d = c + 1
-                indices += [a, c, b, b, c, d]
+                if isBase { baseIndices += [a, c, b, b, c, d] } else { indices += [a, c, b, b, c, d] }
             }
         }
+        var elements = [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
+        if !baseIndices.isEmpty { elements.append(SCNGeometryElement(indices: baseIndices, primitiveType: .triangles)) }
 
         return SCNGeometry(
             sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(normals: normals)],
-            elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
+            elements: elements
         )
     }
 }

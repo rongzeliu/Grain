@@ -11,9 +11,11 @@ lighting maps in scripts/textures/baked/, and a Desk + Shelf preview at scripts/
 Lighting is baked with Cycles: every static mesh gets a Smart UV Project layout ("BakeUV"), a COMBINED bake
 (diffuse direct + indirect; glossy is left out because it depends on the viewer), an albedo bake that guides
 OpenImageDenoise, and is then exported with an unlit material (black base, baked map as emission) so SceneKit
-shows the Cycles lighting as is. The winter backdrop is not baked: it stays an emissive plane mapped straight to
-a softly blurred copy of BACKDROP_SOURCE (made on first run) so the view can be swapped. Thin glass panes sit
-in the window with frost in their corners; their clear centers let the window light through. The table (Object_41 from scripts/assets/scene.blend) is
+shows the Cycles lighting as is. The window is a double casement: an outer frame, two sashes meeting in the middle,
+and horizontal muntins. The winter backdrop is not baked: it stays an emissive plane mapped straight to
+a softly blurred copy of BACKDROP_SOURCE (made on first run) so the view can be swapped. In the sashes sit a faint,
+uniform glass pane (WindowGlass, which the app tints per season) and, just in front of it, the winter frost in
+the panes' corners (WindowFrost); both let the window light through. The table (Object_41 from scripts/assets/scene.blend) is
 scaled to 140 cm wide, its top flush at Z = 0 and its back edge against the back wall, and baked with the room
 so it catches the window light and the coaster's contact shadow.
 
@@ -26,8 +28,8 @@ right wall's inner face is at X = 70, each 5 cm thick going outward. This keeps 
 on the Y = 24 slots and the window backdrop (Y = 38) just behind the wall.
 
 Surfaces use Poly Haven sets in scripts/textures/<name>_4k.blend/textures/ (diffuse, roughness, OpenGL normal):
-beige_wall_001 (tinted cream) for the walls, dark_wood for the window, oak_veneer_04 for the shelves and the
-table, and chinese_cedar_bark for the coaster's rim. The coaster's top is wood_slice.png from the app's ProceduralTextures.
+beige_wall_001 (tinted a warm off-white, with baked AO) for the walls, oak_veneer_04 tinted walnut-oak for every
+wooden surface (desk, shelves, brackets and window), and chinese_cedar_bark for the coaster's rim. The coaster's top is wood_slice.png from the app's ProceduralTextures.
 These materials only feed the bake, so any node setup works; the export carries the baked maps.
 """
 
@@ -60,8 +62,13 @@ BACK_WALL_WIDTH = 160.0
 RIGHT_WALL_FACE_X = 70.0
 RIGHT_WALL_DEPTH = 100.0
 
-WINDOW_CENTER = (-22.0, 34.0)  # (x, z)
-WINDOW_SIZE = 56.0
+WINDOW_CENTER = (-22.0, 41.0)  # (x, z)
+WINDOW_WIDTH = 60.0   # a tall double casement: x -52...8, clear of the shelves (x >= 14)
+WINDOW_HEIGHT = 70.0  # z 6...76, its sill just above the desk
+FRAME_WIDTH = 3.5
+SASH_WIDTH = 2.6      # each casement's own frame; the two meet in the middle as the center split
+MUNTIN_WIDTH = 1.3
+PANE_ROWS = 3         # lites per sash, divided by horizontal muntins
 BACKDROP_Y = 38.0
 
 # L-shaped shelves wrapping the back-right corner. Back wing: X 14...70, Y 16.5...32.5.
@@ -83,10 +90,12 @@ FRAME_BEVEL = 0.25
 
 # Lighting (Cycles). Cycles falls off with distance in Blender units, which are centimeters here,
 # so area-light powers are large.
-WINDOW_LIGHT = dict(color=0xB8D4FF, location=(-35.0, 75.0, 80.0), target=(0.0, -2.0, 0.0), size=18.0, energy=500_000.0)
+# A broad, soft window light (a 42 cm source, about the size of the sky seen through the window) so the desk
+# reads its grain everywhere instead of showing a blown-out pool.
+WINDOW_LIGHT = dict(color=0xB8D4FF, location=(-35.0, 75.0, 80.0), target=(0.0, -2.0, 0.0), size=42.0, energy=460_000.0)
 WARM_LIGHT = dict(color=0xFFCC88, location=(55.0, -45.0, 80.0), target=(20.0, 10.0, 20.0), size=35.0, energy=45_000.0)
 WORLD_COLOR = 0x9A8E82
-WORLD_STRENGTH = 0.15
+WORLD_STRENGTH = 0.24
 
 BAKE_SAMPLES = 64
 ALBEDO_SAMPLES = 4
@@ -102,14 +111,17 @@ BACKDROP_IMAGE = "winter_backdrop_soft.jpg"
 BACKDROP_BLUR_SIGMA = 3.0  # pixels on the 2048 px source
 # Framing: the square of the image (centre u, v and size, as fractions) seen through the window's clear
 # opening from the desk. Chosen so the whole tree, star to snowy base, sits inside the panes.
-BACKDROP_CROP = (0.42, 0.45, 0.79)
+BACKDROP_CROP = (0.45, 0.50, 0.95)
 
 # Poly Haven sets and how many cm one texture repeat covers.
 WALL = ("beige_wall_001", 150.0)
-DARK_WOOD = ("dark_wood", 60.0)
 OAK_VENEER = ("oak_veneer_04", 90.0)
 BARK = ("chinese_cedar_bark", 25.0)
-WALL_TINT = 0xE8DFD1
+# Calm warm off-white plaster: less yellow than before (the app adds its own warm wash on top).
+WALL_TINT = 0xEFEBE5
+WALL_AO_DISTANCE = 7.0  # cm: crisp contact shadow in the corner, under the shelves and round the brackets
+# One wood everywhere (desk, shelves, brackets, window): oak veneer tinted to a medium warm walnut-oak.
+WOOD_TINT = 0xAE8057
 
 TABLE_BLEND = os.path.join(ROOT, "scripts", "assets", "scene.blend")
 TABLE_OBJECT = "Object_41"
@@ -193,7 +205,7 @@ def textured_material(name, filename, roughness):
     return mat
 
 
-def poly_haven_material(name, texture_set, tint=None, normal_strength=1.0):
+def poly_haven_material(name, texture_set, tint=None, normal_strength=1.0, ao_distance=None):
     """Diffuse + roughness + OpenGL normal from a Poly Haven folder, read through the authored "UVMap".
 
     tint (sRGB hex) recolors the diffuse while keeping its variation: diffuse / mean(diffuse) * tint.
@@ -213,6 +225,12 @@ def poly_haven_material(name, texture_set, tint=None, normal_strength=1.0):
         multiply.inputs["B"].default_value = tuple(target[i] / max(mean[i], 1e-3) for i in range(3)) + (1.0,)
         links.new(color, multiply.inputs["A"])
         color = multiply.outputs["Result"]
+    if ao_distance is not None:  # darken creases into the albedo, so the bake keeps crisp contact shadows
+        ao = nodes.new("ShaderNodeAmbientOcclusion")
+        ao.samples = 24
+        ao.inputs["Distance"].default_value = ao_distance
+        links.new(color, ao.inputs["Color"])
+        color = ao.outputs["Color"]
     links.new(color, bsdf.inputs["Base Color"])
 
     rough_path = next(iter(sorted(glob.glob(os.path.join(folder, f"{texture_set}_rough_4k.*")))), None)
@@ -251,9 +269,8 @@ def make_materials():
     mats = {
         # Barely-there normals so the walls read as smooth matte drywall, not stucco. The beige map is a
         # dark taupe on its own (#9D8C78), so it is tinted up to the room's cream, keeping its variation.
-        "plaster": poly_haven_material("Wall", WALL[0], tint=WALL_TINT, normal_strength=0.2),
-        "dark_oak": poly_haven_material("DarkWood", DARK_WOOD[0], normal_strength=0.6),
-        "oak": poly_haven_material("OakVeneer", OAK_VENEER[0], normal_strength=0.6),
+        "plaster": poly_haven_material("Wall", WALL[0], tint=WALL_TINT, normal_strength=0.2, ao_distance=WALL_AO_DISTANCE),
+        "oak": poly_haven_material("Wood", OAK_VENEER[0], tint=WOOD_TINT, normal_strength=0.6),
         "bark": poly_haven_material("CedarBark", BARK[0]),
         "slice": textured_material("WoodSlice", "wood_slice.png", 0.85),
     }
@@ -270,7 +287,18 @@ def make_materials():
     bsdf.inputs["Specular IOR Level"].default_value = 0.0
     mats["backdrop"] = backdrop
     mats["frost"] = frost_material()
+    mats["pane"] = pane_material()
     return mats
+
+
+def pane_material():
+    """The glass itself: a faint, even sheet (alpha 0.08) the app recolors per season. Exported unbaked."""
+    mat, bsdf = principled("WindowPane", 0.1)
+    bsdf.inputs["Base Color"].default_value = (0.94, 0.96, 1.0, 1.0)
+    bsdf.inputs["Alpha"].default_value = 0.08
+    bsdf.inputs["Specular IOR Level"].default_value = 0.0
+    mat.surface_render_method = "BLENDED"
+    return mat
 
 
 def frost_material():
@@ -348,10 +376,18 @@ def make_backdrop_image():
     print(f"[build_room] wrote {target}")
 
 
+def pane_size():
+    """Clear size (width, height) of one lite: the opening minus the frame, split into two sashes of PANE_ROWS."""
+    sash = (WINDOW_WIDTH - 2 * FRAME_WIDTH) / 2
+    glass_h = WINDOW_HEIGHT - 2 * FRAME_WIDTH - 2 * SASH_WIDTH
+    return sash - 2 * SASH_WIDTH, (glass_h - (PANE_ROWS - 1) * MUNTIN_WIDTH) / PANE_ROWS
+
+
 def make_frost_mask():
     """White frost with soft, crystalline edges gathered in a pane's corners, heavier at the bottom where
-    snow settles. Alpha carries the frost; the pane's centre stays clear. Sized to the panes' ~3:2 shape."""
-    w, h = 768, 512
+    snow settles. Alpha carries the frost; the pane's centre stays clear. Sized to the panes' shape."""
+    pw, ph = pane_size()
+    w, h = 640, int(round(640 * ph / pw))
     rng = np.random.default_rng(7)
     v, u = np.mgrid[0:h, 0:w].astype(np.float32)
     u /= w - 1
@@ -484,7 +520,7 @@ def build_walls(mats):
                mats["plaster"], col, uv_scale=WALL[1])
 
     # Window opening: a boolean cutter, kept live (hidden) so the opening can be moved in Blender.
-    cutter = box("WindowCutter", (WINDOW_SIZE, WALL_THICKNESS * 3, WINDOW_SIZE),
+    cutter = box("WindowCutter", (WINDOW_WIDTH, WALL_THICKNESS * 3, WINDOW_HEIGHT),
                  (WINDOW_CENTER[0], BACK_WALL_FACE_Y + WALL_THICKNESS / 2, WINDOW_CENTER[1]),
                  mats["plaster"], col, uv_scale=WALL[1])
     cutter.display_type = "WIRE"
@@ -503,68 +539,90 @@ def build_walls(mats):
 
 
 def build_window(mats):
+    """A tall double casement: an outer frame, two sashes side by side (their meeting stiles form the center
+    split), PANE_ROWS lites per sash divided by slim muntins, the glass and frost, a sill and the backdrop."""
     col = collection("Window")
     cx, cz = WINDOW_CENTER
-    half = WINDOW_SIZE / 2
-    frame_w = 3.5
-    frame_d = 4.0
+    hw, hh = WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2
+    fw = FRAME_WIDTH
+    frame_d = 4.5
     frame_y = BACK_WALL_FACE_Y + WALL_THICKNESS / 2  # casement sits mid-reveal
-    oak = mats["dark_oak"]
+    wood, repeat = mats["oak"], OAK_VENEER[1]
 
     parts = [
-        box("Frame_Top", (WINDOW_SIZE, frame_d, frame_w), (cx, frame_y, cz + half - frame_w / 2), oak, col, grain_axis=0, uv_scale=DARK_WOOD[1]),
-        box("Frame_Bottom", (WINDOW_SIZE, frame_d, frame_w), (cx, frame_y, cz - half + frame_w / 2), oak, col, grain_axis=0, uv_scale=DARK_WOOD[1]),
-        box("Frame_Left", (frame_w, frame_d, WINDOW_SIZE - 2 * frame_w), (cx - half + frame_w / 2, frame_y, cz), oak, col, grain_axis=2, uv_scale=DARK_WOOD[1]),
-        box("Frame_Right", (frame_w, frame_d, WINDOW_SIZE - 2 * frame_w), (cx + half - frame_w / 2, frame_y, cz), oak, col, grain_axis=2, uv_scale=DARK_WOOD[1]),
+        box("Frame_Top", (WINDOW_WIDTH, frame_d, fw), (cx, frame_y, cz + hh - fw / 2), wood, col, grain_axis=0, uv_scale=repeat),
+        box("Frame_Bottom", (WINDOW_WIDTH, frame_d, fw), (cx, frame_y, cz - hh + fw / 2), wood, col, grain_axis=0, uv_scale=repeat),
+        box("Frame_Left", (fw, frame_d, WINDOW_HEIGHT - 2 * fw), (cx - hw + fw / 2, frame_y, cz), wood, col, grain_axis=2, uv_scale=repeat),
+        box("Frame_Right", (fw, frame_d, WINDOW_HEIGHT - 2 * fw), (cx + hw - fw / 2, frame_y, cz), wood, col, grain_axis=2, uv_scale=repeat),
     ]
     frame = join("WindowFrame", parts)
     add_bevel(frame, FRAME_BEVEL)
     auto_smooth(frame)
 
-    # 2 columns x 3 rows of panes: one vertical mullion, two horizontal.
-    inner = WINDOW_SIZE - 2 * frame_w
-    mullion_w = 1.5
-    mullion_d = 2.5
-    mullions = [box("Mullion_V", (mullion_w, mullion_d, inner), (cx, frame_y, cz), oak, col, grain_axis=2, uv_scale=DARK_WOOD[1])]
-    for row in (-1, 1):
-        mullions.append(box(f"Mullion_H{row}", (inner, mullion_d, mullion_w), (cx, frame_y, cz + row * inner / 6),
-                            oak, col, grain_axis=0, uv_scale=DARK_WOOD[1]))
-    grid = join("WindowMullions", mullions)
+    # The two sashes, slightly proud of the frame's center so their edges catch light, and their muntins.
+    inner_w, inner_h = WINDOW_WIDTH - 2 * fw, WINDOW_HEIGHT - 2 * fw
+    sash_w, sash_d = SASH_WIDTH, 3.2
+    sash_y = frame_y - 0.3
+    muntin_d = 1.8
+    pane_w, pane_h = pane_size()
+    sash_parts, lites = [], []
+    for index, x0 in enumerate((cx - inner_w / 2, cx)):
+        x1 = x0 + inner_w / 2
+        sx = (x0 + x1) / 2
+        z0, z1 = cz - inner_h / 2, cz + inner_h / 2
+        tag = f"Sash{index}"
+        sash_parts += [
+            box(tag + "_Top", (inner_w / 2, sash_d, sash_w), (sx, sash_y, z1 - sash_w / 2), wood, col, grain_axis=0, uv_scale=repeat),
+            box(tag + "_Bottom", (inner_w / 2, sash_d, sash_w), (sx, sash_y, z0 + sash_w / 2), wood, col, grain_axis=0, uv_scale=repeat),
+            box(tag + "_Left", (sash_w, sash_d, inner_h - 2 * sash_w), (x0 + sash_w / 2, sash_y, (z0 + z1) / 2), wood, col, grain_axis=2, uv_scale=repeat),
+            box(tag + "_Right", (sash_w, sash_d, inner_h - 2 * sash_w), (x1 - sash_w / 2, sash_y, (z0 + z1) / 2), wood, col, grain_axis=2, uv_scale=repeat),
+        ]
+        gx0, gx1 = x0 + sash_w, x1 - sash_w
+        gz = z0 + sash_w
+        for row in range(PANE_ROWS):
+            lites.append((gx0, gx1, gz, gz + pane_h))
+            gz += pane_h
+            if row < PANE_ROWS - 1:
+                sash_parts.append(box(f"{tag}_Muntin{row}", (gx1 - gx0, muntin_d, MUNTIN_WIDTH), (sx, sash_y, gz + MUNTIN_WIDTH / 2),
+                                      wood, col, grain_axis=0, uv_scale=repeat))
+                gz += MUNTIN_WIDTH
+    grid = join("WindowMullions", sash_parts)
     add_bevel(grid, 0.2, segments=2)
     auto_smooth(grid)
 
-    # Glass panes, one per opening between the mullions, sharing the frost mask.
-    edges_x = [cx - inner / 2, cx - mullion_w / 2, cx + mullion_w / 2, cx + inner / 2]
-    rows = [cz - inner / 2, cz - inner / 6 - mullion_w / 2, cz - inner / 6 + mullion_w / 2,
-            cz + inner / 6 - mullion_w / 2, cz + inner / 6 + mullion_w / 2, cz + inner / 2]
-    overlap = 0.3  # tuck under the wood so no light leaks round the edges
-    panes = []
-    for row in range(3):
-        z0, z1 = rows[2 * row] - overlap, rows[2 * row + 1] + overlap
-        for column in range(2):
-            x0, x1 = edges_x[2 * column] - overlap, edges_x[2 * column + 1] + overlap
-            pane = bpy.data.meshes.new(f"Pane_{row}{column}")
-            pane.from_pydata([(x0, frame_y, z0), (x1, frame_y, z0), (x1, frame_y, z1), (x0, frame_y, z1)], [], [(0, 1, 2, 3)])
-            layer = pane.uv_layers.new(name="UVMap")
+    def panes(name, y, material, overlap):
+        """One quad per lite at depth y (0...1 UVs per lite), joined into a single mesh."""
+        quads = []
+        for i, (x0, x1, z0, z1) in enumerate(lites):
+            x0, x1, z0, z1 = x0 - overlap, x1 + overlap, z0 - overlap, z1 + overlap
+            mesh = bpy.data.meshes.new(f"{name}_{i}")
+            mesh.from_pydata([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], [], [(0, 1, 2, 3)])
+            layer = mesh.uv_layers.new(name="UVMap")
             for loop, coord in zip(layer.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
                 loop.uv = coord
-            pane.materials.append(mats["frost"])
-            obj = bpy.data.objects.new(f"Pane_{row}{column}", pane)
+            mesh.materials.append(material)
+            obj = bpy.data.objects.new(f"{name}_{i}", mesh)
             col.objects.link(obj)
-            panes.append(obj)
-    glass = join("WindowGlass", panes)
-    glass.data.name = "WindowGlass"
+            quads.append(obj)
+        joined = join(name, quads)
+        joined.data.name = name
+        return joined
+
+    # Glass at the sash's center plane, tucked under the wood so no light leaks round its edges. The frost
+    # floats 0.35 cm in front of it (still inside the muntins' depth): separate planes, no z-fighting.
+    panes("WindowGlass", sash_y, mats["pane"], overlap=0.3)
+    panes("WindowFrost", sash_y - 0.35, mats["frost"], overlap=0.0)
 
     # Sill: protrudes into the room, its top flush with the bottom of the opening.
     sill_depth = 7.5
     sill_back_y = BACK_WALL_FACE_Y + WALL_THICKNESS / 2 + frame_d / 2
-    sill = box("WindowSill", (WINDOW_SIZE + 8, sill_depth, 2.0),
-               (cx, sill_back_y - sill_depth / 2, cz - half - 1.0), oak, col, grain_axis=0, uv_scale=DARK_WOOD[1])
+    sill = box("WindowSill", (WINDOW_WIDTH + 8, sill_depth, 2.0),
+               (cx, sill_back_y - sill_depth / 2, cz - hh - 1.0), wood, col, grain_axis=0, uv_scale=repeat)
     add_bevel(sill, WOOD_BEVEL)
     auto_smooth(sill)
 
     # Backdrop: a flat plane facing the room, with 0...1 UVs so any picture can be swapped in.
-    width, height = WINDOW_SIZE * 1.6, WINDOW_SIZE * 1.2
+    width, height = WINDOW_WIDTH * 1.7, WINDOW_HEIGHT * 1.35
     mesh = bpy.data.meshes.new("WinterBackdrop")
     verts = [(-width / 2, 0, -height / 2), (width / 2, 0, -height / 2), (width / 2, 0, height / 2), (-width / 2, 0, height / 2)]
     mesh.from_pydata(verts, [], [(0, 1, 2, 3)])  # counter-clockwise seen from -Y: normal faces the room
@@ -573,7 +631,7 @@ def build_window(mats):
     # opening, so the view through it covers a little more of the plane than the opening itself.
     uc, vc, crop = BACKDROP_CROP
     eye_y = CAMERAS["Cam_Desk"][0][1]
-    clear = WINDOW_SIZE - 2 * frame_w
+    clear = WINDOW_HEIGHT - 2 * fw  # the crop square spans the clear height (the taller side)
     seen = clear * (BACKDROP_Y - eye_y) / (frame_y - eye_y)
     for loop, (x, _, z) in zip(uv.data, verts):
         loop.uv = (uc + x / seen * crop, vc + z / seen * crop)
@@ -1054,8 +1112,8 @@ def main():
     bake_all(scene, room + [desk])
     render_preview(scene, cams, PREVIEW_PATH)
 
-    glass = bpy.data.objects["WindowGlass"]  # unbaked cutout glass, like the backdrop
-    export(room + [backdrop, glass] + anchors, USDZ_PATH, "/RoomShell")
+    glass = [bpy.data.objects[name] for name in ("WindowGlass", "WindowFrost")]  # unbaked, like the backdrop
+    export(room + [backdrop] + glass + anchors, USDZ_PATH, "/RoomShell")
     export([desk], DESK_USDZ_PATH, "/Desk")
     bpy.ops.file.make_paths_relative()
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
