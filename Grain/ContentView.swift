@@ -12,6 +12,8 @@ import SwiftUI
 struct ContentView: View {
     let store: GoalStore
     @State private var ritual = SealRitual()
+    @State private var coinFlights = CoinFlights()
+    @State private var showsShop = false
     private var jar: JarSceneController { store.jar }
 
     var body: some View {
@@ -25,7 +27,13 @@ struct ContentView: View {
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
-                GoalsSidebarView(store: store)
+                // Behind the sidebar, clipped at its right edge: the drawer slides out from under that edge.
+                ShopDrawerLayer(store: store, isOpen: $showsShop)
+                    .padding(.leading, 14 + GoalsSidebarView.width)
+                    .padding(.vertical, 14)
+                    .padding(.bottom, 84)
+
+                GoalsSidebarView(store: store, showsShop: $showsShop)
                     .padding(14)
                     .padding(.bottom, 84)  // stays clear of the jar counter
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -47,7 +55,7 @@ struct ContentView: View {
             }
 
             HStack(spacing: 10) {
-                JarCounter(count: jar.itemCount)
+                JarCounter(count: store.activeMonthEntries.count, pulse: store.completionPulse)
                 if store.needsMonthSeal {
                     SealButton(monthName: store.activeMonthName) { ritual.start(store: store) }
                         .transition(.opacity.combined(with: .move(edge: .leading)))
@@ -60,7 +68,10 @@ struct ContentView: View {
                 SealRitualOverlay(ritual: ritual, jar: jar)
                     .transition(.opacity)
             }
+
+            CoinFlightLayer(flights: coinFlights, jar: jar)
         }
+        .environment(coinFlights)
         .animation(.snappy(duration: 0.28), value: jar.selectedMonthID)
         .animation(.easeInOut(duration: 0.4), value: ritual.isActive)
         .animation(.snappy(duration: 0.3), value: store.needsMonthSeal)
@@ -77,6 +88,33 @@ struct ContentView: View {
         }
         .frame(minWidth: 760, minHeight: 560)
         .task { jar.preloadModels() }
+        .onAppear(perform: wireOverflowCoins)
+        .onAppear { applyShopAppearance(animated: false) }
+        .onChange(of: store.equippedShopItems) { applyShopAppearance(animated: true) }
+        .onChange(of: store.today) { applyShopAppearance(animated: true) }  // Auto-Season turns with the month
+        // The shop and a month card opened on the left would share the space beside the sidebar: the newer one wins.
+        .onChange(of: selectedMonth?.id) { _, id in if id != nil, jar.selectedMonthIsOnRight { showsShop = false } }
+        .onChange(of: showsShop) { _, open in if open, selectedMonth != nil, jar.selectedMonthIsOnRight { jar.selectMonth(nil) } }
+    }
+
+    /// A completion with the jar full: the keepsake that would have dropped pops up over the jar and poofs, and if
+    /// it earned a coin, the coin flies from the poof into the sidebar counter.
+    private func wireOverflowCoins() {
+        let flights = coinFlights
+        store.onOverflow = { [jar] overflow in
+            guard let coin = overflow.coin else {
+                jar.poofOverflowKeepsake(overflow.item)
+                return
+            }
+            flights.expect(coin.amount)
+            jar.poofOverflowKeepsake(overflow.item) { origin in flights.launch(coin.amount, from: origin) }
+        }
+    }
+
+    /// Puts the equipped shop items into the scene.
+    private func applyShopAppearance(animated: Bool) {
+        jar.applyShopAppearance(desk: store.equippedItem(in: .desk).id, jar: store.equippedItem(in: .jar).id,
+                                window: store.equippedItem(in: .window).id, animated: animated)
     }
 
     private var selectedMonth: ArchivedMonth? {
@@ -123,8 +161,12 @@ private struct SealButton: View {
 }
 
 /// Quiet count of the keepsakes in the active jar, centered under the scene.
+/// This month's tasks done: every completion counts, even once the jar is full and nothing more drops in.
+/// Each check-off gives the number a small bump, so a completion never goes unanswered.
 private struct JarCounter: View {
     let count: Int
+    /// Changes on every completion.
+    let pulse: Int
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -133,7 +175,13 @@ private struct JarCounter: View {
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .foregroundStyle(GrainUI.ink.opacity(0.88))
-            Text(count == 1 ? "keepsake in the jar" : "keepsakes in the jar")
+                .keyframeAnimator(initialValue: 1.0, trigger: pulse) { content, scale in
+                    content.scaleEffect(scale, anchor: .bottom)
+                } keyframes: { _ in
+                    CubicKeyframe(1.12, duration: 0.09)
+                    SpringKeyframe(1.0, duration: 0.3, spring: .init(duration: 0.3, bounce: 0.35))
+                }
+            Text(count == 1 ? "task done" : "tasks done")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(GrainUI.ink.opacity(0.5))
         }

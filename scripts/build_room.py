@@ -97,7 +97,7 @@ DESK_USDZ_PATH = os.path.join(ROOT, "Grain", "desk.usdz")
 
 # Swap BACKDROP_SOURCE to change the view. The script writes a softly blurred copy (BACKDROP_IMAGE, a gentle
 # outdoor depth of field) and maps that straight onto the emissive backdrop; it is never baked.
-BACKDROP_SOURCE = "Gemini_Generated_Image_271b05f4596baa89.jpeg"
+BACKDROP_SOURCE = "winter_scene.jpeg"
 BACKDROP_IMAGE = "winter_backdrop_soft.jpg"
 BACKDROP_BLUR_SIGMA = 3.0  # pixels on the 2048 px source
 # Framing: the square of the image (centre u, v and size, as fractions) seen through the window's clear

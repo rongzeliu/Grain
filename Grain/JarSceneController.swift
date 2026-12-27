@@ -154,6 +154,281 @@ final class JarSceneController {
         scene.physicsWorld.contactDelegate = contactSounds
     }
 
+    // MARK: - Shop appearance
+
+    /// The window views. Auto-Season picks one from the calendar month (northern-hemisphere seasons).
+    enum Season: String, CaseIterable {
+        case winter, spring, summer, autumn
+
+        static func of(month: Int) -> Season {
+            switch month {
+            case 3...5: .spring
+            case 6...8: .summer
+            case 9...11: .autumn
+            default: .winter
+            }
+        }
+
+        /// Bundled backdrop (winter is the one baked into room_shell.usdz).
+        var backdropResource: String? { self == .winter ? nil : "\(self == .autumn ? "fall" : rawValue)_backdrop_soft" }
+
+        /// The window light's color: cool snow light, fresh spring, golden summer, amber autumn.
+        var windowLight: NSColor {
+            switch self {
+            case .winter: NSColor(srgbRed: 0.78, green: 0.86, blue: 1.0, alpha: 1)
+            case .spring: NSColor(srgbRed: 0.86, green: 0.91, blue: 0.97, alpha: 1)
+            case .summer: NSColor(srgbRed: 1.0, green: 0.93, blue: 0.80, alpha: 1)
+            case .autumn: NSColor(srgbRed: 1.0, green: 0.87, blue: 0.72, alpha: 1)
+            }
+        }
+    }
+
+    static let appearanceTransition: TimeInterval = 0.3
+    @ObservationIgnored private var appliedDesk: String?
+    @ObservationIgnored private var appliedJar: String?
+    @ObservationIgnored private(set) var appliedSeason: Season?
+    @ObservationIgnored private var winterBackdrop: Any?
+    @ObservationIgnored private var backdropImages: [Season: NSImage] = [:]
+    @ObservationIgnored private var feltMat: SCNNode?
+
+    /// Dresses the room in the equipped shop items: the desk and coaster finish, the active jar's glass and cork,
+    /// and the window view. Cheap when nothing changed. Archived shelf jars keep the look they were sealed with.
+    func applyShopAppearance(desk: String, jar: String, window: String, date: Date = .now, animated: Bool) {
+        let season: Season = switch window {
+        case "window.winter": .winter
+        case "window.spring": .spring
+        case "window.summer": .summer
+        case "window.autumn": .autumn
+        default: .of(month: Calendar(identifier: .gregorian).component(.month, from: date))
+        }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = animated ? Self.appearanceTransition : 0
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        if desk != appliedDesk { applyDeskFinish(desk) }
+        if jar != appliedJar { applyJarFinish(jar) }
+        if season != appliedSeason { applySeason(season, animated: animated) }
+        SCNTransaction.commit()
+        appliedDesk = desk
+        appliedJar = jar
+        appliedSeason = season
+    }
+
+    /// Baked surfaces keep their Cycles lighting and oak grain; a multiply tint turns the wood darker or redder.
+    /// The coaster takes the same tint more gently, so the set reads as one. Felt adds a mat over the oak.
+    private func applyDeskFinish(_ id: String) {
+        let tint: (r: CGFloat, g: CGFloat, b: CGFloat) = switch id {
+        case "desk.darkWalnut": (0.50, 0.38, 0.32)
+        case "desk.matteCedar": (0.84, 0.64, 0.54)
+        default: (1, 1, 1)
+        }
+        let base = JarSceneProps.bakedTint.usingColorSpace(.sRGB) ?? JarSceneProps.bakedTint
+        for (name, strength) in [("Desk", CGFloat(1)), ("Coaster", CGFloat(0.65))] {
+            guard let material = JarSceneProps.meshNode(named: name, in: scene.rootNode)?.geometry?.firstMaterial else { continue }
+            func mix(_ c: CGFloat) -> CGFloat { 1 + (c - 1) * strength }
+            material.multiply.contents = NSColor(srgbRed: base.redComponent * mix(tint.r), green: base.greenComponent * mix(tint.g),
+                                                 blue: base.blueComponent * mix(tint.b), alpha: 1)
+        }
+        let showsFelt = id == "desk.forestFelt"
+        if showsFelt, feltMat == nil { feltMat = makeFeltMat() }
+        feltMat?.opacity = showsFelt ? 1 : 0
+    }
+
+    /// Forest felt mat: size, corner radius, thickness and rounded bevel (cm), and the seam stitches round its edge.
+    private enum FeltMat {
+        static let width: CGFloat = 46
+        static let length: CGFloat = 30
+        static let cornerRadius: CGFloat = 4.5
+        static let thickness: CGFloat = 0.45
+        static let bevel: CGFloat = 0.2
+        /// One tile of the cloth covers this many centimeters.
+        static let tileSize: CGFloat = 14
+        static let stitchInset: CGFloat = 1.4
+        static let stitchLength: Float = 0.62
+        static let stitchGap: Float = 0.42
+        static let threadColor: UInt32 = 0x2B4333
+    }
+
+    /// A pressed-felt mat under the coaster and the resting cork: a rounded slab with a soft rolled edge, cloth
+    /// texture (Poly Haven's Curly Teddy, tinted forest green by scripts/make_felt_texture.py) and a running stitch
+    /// inset from the edge in a darker thread. No physics: the jar, coaster and cork behave exactly as before.
+    private func makeFeltMat() -> SCNNode {
+        let deskTop: Float = {
+            guard let desk = JarSceneProps.meshNode(named: "Desk", in: scene.rootNode) else { return anchors.jar.y - 1.5 }
+            let (_, hi) = desk.boundingBox
+            return desk.simdConvertPosition(SIMD3(0, Float(hi.y), 0), to: nil).y
+        }()
+        let mat = SCNNode()
+        mat.name = "desk.feltMat"
+        mat.simdPosition = SIMD3(anchors.jar.x + 6, deskTop, anchors.jar.z + 1)
+        mat.opacity = 0
+
+        let outline = NSBezierPath(roundedRect: NSRect(x: -FeltMat.width / 2, y: -FeltMat.length / 2,
+                                                       width: FeltMat.width, height: FeltMat.length),
+                                   xRadius: FeltMat.cornerRadius, yRadius: FeltMat.cornerRadius)
+        outline.flatness = 0.05
+        let shape = SCNShape(path: outline, extrusionDepth: FeltMat.thickness)
+        shape.chamferRadius = FeltMat.bevel
+        // A rolled (quarter-round) edge instead of a hard 45° chamfer: felt is soft at its cut edge.
+        let profile = NSBezierPath()
+        profile.move(to: NSPoint(x: 0, y: 1))
+        profile.curve(to: NSPoint(x: 1, y: 0), controlPoint1: NSPoint(x: 0.55, y: 1), controlPoint2: NSPoint(x: 1, y: 0.45))
+        shape.chamferProfile = profile
+        shape.materials = [feltMaterial()]
+        let slab = SCNNode(geometry: shape)
+        slab.name = "desk.feltMat.slab"
+        slab.eulerAngles.x = -.pi / 2  // the extrusion (+Z) points up
+        slab.position.y = FeltMat.thickness / 2
+        slab.castsShadow = false
+        mat.addChildNode(slab)
+
+        let stitches = makeFeltStitches()
+        stitches.position.y = FeltMat.thickness
+        mat.addChildNode(stitches)
+        scene.rootNode.addChildNode(mat)
+        return mat
+    }
+
+    private func feltMaterial() -> SCNMaterial {
+        let diffuse: Any = Bundle.main.url(forResource: "felt_cloth_diff", withExtension: "jpg").flatMap(NSImage.init(contentsOf:))
+            ?? JarSceneProps.srgb(0x45614B)
+        let material = JarSceneProps.matte(diffuse, name: "desk.felt", roughness: 0.93)
+        if let normal = Bundle.main.url(forResource: "felt_cloth_nor", withExtension: "png").flatMap(NSImage.init(contentsOf:)) {
+            material.normal.contents = normal
+            material.normal.intensity = 0.8
+        }
+        // The front face maps the mat's bounds to 0…1; repeat the cloth in square tiles across it.
+        let repeats = SCNMatrix4MakeScale(FeltMat.width / FeltMat.tileSize, FeltMat.length / FeltMat.tileSize, 1)
+        for property in [material.diffuse, material.normal] {
+            property.wrapS = .repeat
+            property.wrapT = .repeat
+            property.contentsTransform = repeats
+            property.mipFilter = .linear
+        }
+        return material
+    }
+
+    /// Short thread dashes following the rounded perimeter, inset from the edge, merged into one node. Each sits
+    /// half sunk in the felt, so it reads as a stitch pulled into the cloth rather than a stripe floating on it.
+    private func makeFeltStitches() -> SCNNode {
+        let halfW = Float(FeltMat.width / 2 - FeltMat.stitchInset)
+        let halfL = Float(FeltMat.length / 2 - FeltMat.stitchInset)
+        let radius = Float(max(FeltMat.cornerRadius - FeltMat.stitchInset, 0.6))
+        let straightW = 2 * (halfW - radius), straightL = 2 * (halfL - radius), arc = radius * .pi / 2
+        // Walk the inset outline counterclockwise (seen from above), from the start of the front edge.
+        let segments: [(length: Float, point: (Float) -> (SIMD2<Float>, Float))] = [
+            (straightW, { d in (SIMD2(-halfW + radius + d, halfL), 0) }),
+            (arc, { d in let a = .pi / 2 - d / radius; return (SIMD2(halfW - radius + radius * cos(a), halfL - radius + radius * sin(a)), a + .pi / 2) }),
+            (straightL, { d in (SIMD2(halfW, halfL - radius - d), .pi / 2) }),
+            (arc, { d in let a = -d / radius; return (SIMD2(halfW - radius + radius * cos(a), -halfL + radius + radius * sin(a)), a + .pi / 2) }),
+            (straightW, { d in (SIMD2(halfW - radius - d, -halfL), .pi) }),
+            (arc, { d in let a = -.pi / 2 - d / radius; return (SIMD2(-halfW + radius + radius * cos(a), -halfL + radius + radius * sin(a)), a + .pi / 2) }),
+            (straightL, { d in (SIMD2(-halfW, -halfL + radius + d), 3 * .pi / 2) }),
+            (arc, { d in let a = .pi - d / radius; return (SIMD2(-halfW + radius + radius * cos(a), halfL - radius + radius * sin(a)), a + .pi / 2) }),
+        ]
+        let perimeter = segments.reduce(0) { $0 + $1.length }
+        let pitch = FeltMat.stitchLength + FeltMat.stitchGap
+        let count = Int((perimeter / pitch).rounded())
+        let step = perimeter / Float(count)  // evenly spaced all the way round, no short dash where it closes
+
+        let dash = SCNCapsule(capRadius: 0.07, height: CGFloat(FeltMat.stitchLength))
+        dash.radialSegmentCount = 8
+        dash.heightSegmentCount = 1
+        dash.materials = [JarSceneProps.matte(JarSceneProps.srgb(FeltMat.threadColor), name: "desk.felt.thread", roughness: 0.95)]
+        let holder = SCNNode()
+        for index in 0..<count {
+            var d = (Float(index) + 0.5) * step
+            var segment = 0
+            while d > segments[segment].length, segment < segments.count - 1 { d -= segments[segment].length; segment += 1 }
+            let (p, heading) = segments[segment].point(d)
+            let stitch = SCNNode(geometry: dash)
+            // Capsules run along Y: lay it along X, then turn it to the outline's heading (plan y is world −Z, and a
+            // turn of θ about Y points +X at plan direction (cos θ, sin θ)).
+            stitch.simdOrientation = simd_quatf(angle: heading, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: .pi / 2, axis: SIMD3(0, 0, 1))
+            stitch.simdPosition = SIMD3(p.x, 0.02, -p.y)
+            holder.addChildNode(stitch)
+        }
+        let stitches = holder.flattenedClone()
+        stitches.name = "desk.feltMat.stitches"
+        stitches.castsShadow = false
+        return stitches
+    }
+
+    /// Glass: clear, a faint honey cast, or softly frosted (rougher and a little more opaque). The brass rim is a
+    /// matte brass collar round the top of the cork.
+    private func applyJarFinish(_ id: String) {
+        if let glass = jarPivotNode.childNode(withName: "jar", recursively: false)?.geometry?.firstMaterial {
+            let (color, alpha, roughness): (NSColor, CGFloat, CGFloat) = switch id {
+            case "jar.amber": (NSColor(srgbRed: 0.99, green: 0.84, blue: 0.58, alpha: 1), 0.2, 0.14)
+            case "jar.frosted": (NSColor(srgbRed: 0.97, green: 0.97, blue: 0.96, alpha: 1), 0.3, 0.55)
+            default: (NSColor(srgbRed: 0.93, green: 0.97, blue: 0.95, alpha: 1), 0.13, 0.12)
+            }
+            glass.diffuse.contents = color
+            glass.transparent.contents = NSColor(white: 1, alpha: alpha)
+            glass.roughness.contents = NSNumber(value: Double(roughness))
+        }
+        let rimName = "cork.brassRim"
+        let existing = corkLidNode.childNode(withName: rimName, recursively: false)
+        if id == "jar.brassCork" {
+            guard existing == nil else { return }
+            let tube = SCNTube(innerRadius: JarLayout.corkRadius - 0.1, outerRadius: JarLayout.corkRadius + 0.18, height: 0.8)
+            tube.radialSegmentCount = 64
+            let brass = JarSceneProps.matte(JarSceneProps.srgb(0xB08A48), name: "cork.brass", roughness: 0.5)
+            brass.metalness.contents = NSNumber(value: 0.45)  // a soft metallic sheen, still matte
+            tube.materials = [brass]
+            let rim = SCNNode(geometry: tube)
+            rim.name = rimName
+            rim.position = SCNVector3(0, JarLayout.corkHeight / 2 - 0.4, 0)
+            rim.opacity = 0
+            corkLidNode.addChildNode(rim)
+            rim.opacity = 1
+        } else if let existing {
+            existing.removeFromParentNode()
+        }
+    }
+
+    /// Crossfades the window backdrop to the season's photo and retints the window light to match.
+    private func applySeason(_ season: Season, animated: Bool) {
+        if let light = scene.rootNode.childNode(withName: "light.window", recursively: true)?.light {
+            light.color = season.windowLight
+        }
+        guard let backdrop = JarSceneProps.meshNode(named: "WinterBackdrop", in: scene.rootNode),
+              let material = backdrop.geometry?.firstMaterial else { return }
+        if winterBackdrop == nil { winterBackdrop = material.diffuse.contents }
+        let contents: Any? = season.backdropResource.map { name in
+            if let cached = backdropImages[season] { return cached }
+            let image = Bundle.main.url(forResource: name, withExtension: "jpg").flatMap(NSImage.init(contentsOf:))
+            backdropImages[season] = image
+            return image as Any
+        } ?? winterBackdrop
+        guard let contents else { return }
+        guard animated, let geometry = backdrop.geometry?.copy() as? SCNGeometry else {
+            material.diffuse.contents = contents
+            return
+        }
+        // A copy just in front of the backdrop (still behind the window) fades in with the new view, then hands off.
+        let overlay = SCNMaterial()
+        overlay.lightingModel = .constant
+        overlay.diffuse.contents = contents
+        overlay.diffuse.wrapS = material.diffuse.wrapS
+        overlay.diffuse.wrapT = material.diffuse.wrapT
+        overlay.diffuse.contentsTransform = material.diffuse.contentsTransform
+        geometry.materials = [overlay]
+        let fade = SCNNode(geometry: geometry)
+        fade.name = "backdrop.crossfade"
+        backdrop.parent?.addChildNode(fade)
+        fade.simdTransform = backdrop.simdTransform
+        let towardRoom = simd_normalize(CameraView.desk.position - backdrop.simdWorldPosition)
+        fade.simdWorldPosition = backdrop.simdWorldPosition + towardRoom * 0.2
+        fade.opacity = 0
+        fade.runAction(.sequence([.fadeIn(duration: Self.appearanceTransition)]))
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.appearanceTransition + 0.05))
+            guard self != nil else { return }
+            material.diffuse.contents = contents
+            fade.removeFromParentNode()
+        }
+    }
+
     // MARK: - Jar geometry (world space)
 
     /// Top of the jar's rim.
@@ -195,8 +470,9 @@ final class JarSceneController {
     // MARK: - Spawning
 
     /// Drops a new item into the jar and returns its id, or nil if it couldn't (jar held, full, or the model is missing).
+    /// `playsSound: false` when the caller plays the check-off pop itself (the store does, for every completion).
     @discardableResult
-    func drop(_ item: JarItem) -> UUID? {
+    func drop(_ item: JarItem, playsSound: Bool = true) -> UUID? {
         guard !isInspecting, let prototype = prototype(for: item) else { return nil }
         removeFallenItems()
         guard items.count < Self.maxItems else {
@@ -229,7 +505,7 @@ final class JarSceneController {
         let grow = SCNAction.scale(to: 1, duration: Self.growDuration)
         grow.timingMode = .easeOut
         node.runAction(grow, forKey: Self.growActionKey)
-        SoundManager.shared.play(.pop, volume: 0.55, pitchVariation: 0.04)
+        if playsSound { SoundManager.shared.play(.pop, volume: 0.55, pitchVariation: 0.04) }
         let body = makeBody(for: prototype)
         // Released on a main-actor timer rather than the action's completion handler (which runs on the
         // render thread); the scale is snapped to 1 first in case a slow frame left the animation short.
@@ -239,6 +515,102 @@ final class JarSceneController {
         }
         contentsChanged(settling: true)
         return id
+    }
+
+    // MARK: - Overflow poof
+
+    static let poofPopInDuration: TimeInterval = 0.12
+    static let poofHoldDuration: TimeInterval = 0.18
+    static let poofSmokeDuration: TimeInterval = 0.35
+    @ObservationIgnored private var activePoofs = 0
+
+    /// Shows the keepsake an overflow completion would have dropped, without adding it to the jar: it pops in above
+    /// the rim (no physics body, so the pile is never disturbed), hangs for a beat, then bursts into matte smoke and
+    /// is gone. `onPoof` gets the burst's world position at the moment of the poof (for the coin that flies out).
+    func poofOverflowKeepsake(_ item: JarItem, onPoof: @escaping (SIMD3<Float>) -> Void = { _ in }) {
+        let fallback = SIMD3(jarBase.x, rimY + 6, jarBase.z)
+        guard let prototype = prototype(for: item) else { onPoof(fallback); return }
+        let radius = prototype.boundingRadius
+        // Several at once stack upward instead of overlapping.
+        let lift = Float(activePoofs) * (radius * 2 + 0.5)
+        let position = SIMD3(jarBase.x + .random(in: -1.2...1.2), rimY + radius + 4 + lift, jarBase.z + .random(in: -0.8...0.8))
+        activePoofs += 1
+
+        let node = prototype.template.clone()
+        node.name = "overflowKeepsake.\(item.rawValue)"
+        node.simdWorldPosition = position
+        node.simdOrientation = simd_quatf(angle: .random(in: -0.5...0.5), axis: SIMD3(0, 1, 0))
+            * simd_quatf(angle: .random(in: -0.25...0.25), axis: SIMD3(1, 0, 0))
+        node.simdScale = SIMD3(repeating: 0.01)
+        node.castsShadow = false
+        scene.rootNode.addChildNode(node)
+        let swell = SCNAction.scale(to: 1.1, duration: Self.poofPopInDuration * 0.7)
+        swell.timingMode = .easeOut
+        let settle = SCNAction.scale(to: 1, duration: Self.poofPopInDuration * 0.3)
+        settle.timingMode = .easeInEaseOut
+        let turn = SCNAction.rotateBy(x: 0, y: 0.5, z: 0, duration: Self.poofPopInDuration + Self.poofHoldDuration)
+        node.runAction(.group([.sequence([swell, settle]), turn]))  // the check-off pop is the store's
+
+        // Main-actor timers rather than action completion handlers (those run on the render thread).
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.poofPopInDuration + Self.poofHoldDuration))
+            guard let self else { return }
+            let vanish = SCNAction.scale(to: 0, duration: 0.07)
+            vanish.timingMode = .easeIn
+            node.runAction(.sequence([vanish, .removeFromParentNode()]), completionHandler: nil)  // not the async overload
+            self.burstSmoke(at: position, size: radius)
+            SoundManager.shared.playPoof()
+            onPoof(position)
+            try? await Task.sleep(for: .seconds(Self.poofSmokeDuration))
+            self.activePoofs = max(0, self.activePoofs - 1)
+        }
+    }
+
+    /// A cartoon puff: a soft central ball plus a ring of smaller matte parchment balls that burst outward and
+    /// shrink away, so the keepsake seems to vanish into smoke. Unlit-looking but still matte, with no glow.
+    private func burstSmoke(at center: SIMD3<Float>, size: Float) {
+        let colors = [JarSceneProps.srgb(0xF6EFE4), JarSceneProps.srgb(0xF2E6CF), JarSceneProps.srgb(0xFBF7EF)]
+        let count = 7
+        let duration = Self.poofSmokeDuration
+        func puff(radius: Float, color: NSColor) -> SCNNode {
+            let sphere = SCNSphere(radius: CGFloat(radius))
+            sphere.segmentCount = 18
+            let material = JarSceneProps.matte(color, name: "poof.smoke", roughness: 1)
+            material.emission.contents = color.withAlphaComponent(1)
+            material.emission.intensity = 0.35  // stays creamy under the warm key light instead of going grey
+            sphere.materials = [material]
+            let node = SCNNode(geometry: sphere)
+            node.castsShadow = false
+            node.name = "poof.puff"
+            return node
+        }
+        func animate(_ node: SCNNode, by offset: SIMD3<Float>, peak: CGFloat) {
+            let move = SCNAction.move(by: SCNVector3(offset), duration: duration)
+            move.timingMode = .easeOut
+            let grow = SCNAction.scale(to: peak, duration: duration * 0.3)
+            grow.timingMode = .easeOut
+            let shrink = SCNAction.scale(to: 0, duration: duration * 0.7)
+            shrink.timingMode = .easeOut
+            let fade = SCNAction.sequence([.wait(duration: duration * 0.35), .fadeOut(duration: duration * 0.65)])
+            node.runAction(.sequence([.group([move, .sequence([grow, shrink]), fade]), .removeFromParentNode()]))
+        }
+
+        let core = puff(radius: size * 0.55, color: colors[0])
+        core.simdWorldPosition = center
+        core.simdScale = SIMD3(repeating: 0.5)
+        scene.rootNode.addChildNode(core)
+        animate(core, by: SIMD3(0, size * 0.25, 0), peak: 1.15)
+
+        for index in 0..<count {
+            let angle = Float(index) / Float(count) * 2 * .pi + .random(in: -0.3...0.3)
+            let tilt = Float.random(in: -0.45...0.7)  // mostly sideways, a little more up than down
+            let direction = simd_normalize(SIMD3(cos(angle) * cos(tilt), sin(tilt), sin(angle) * cos(tilt)))
+            let node = puff(radius: size * .random(in: 0.28...0.4), color: colors[index % colors.count])
+            node.simdWorldPosition = center + direction * size * 0.25
+            node.simdScale = SIMD3(repeating: 0.4)
+            scene.rootNode.addChildNode(node)
+            animate(node, by: direction * size * Float.random(in: 0.9...1.3) + SIMD3(0, size * 0.2, 0), peak: CGFloat.random(in: 1...1.25))
+        }
     }
 
     /// Spawned nodes are named `jarItem.<kind>.<uuid>`, so each one can be addressed later.
@@ -389,9 +761,13 @@ final class JarSceneController {
 
     /// Puts one jar per archived month on the shelf slots, in order (the most recent ones if there are more months
     /// than slots), labels turned toward the shelf camera.
+    /// Lays the sealed months out oldest-first, left to right: ShelfSlot_01 (far left of the lower shelf) holds the
+    /// oldest, each later month takes the next slot (along the back wall, round the side wing, then the upper shelf
+    /// the same way). Sorted here rather than trusting the saved order, so a relaunch always looks the same. Once
+    /// the shelf is full the newest `slotCount` months show, still in order.
     func showArchivedMonths(_ months: [ArchivedMonth]) {
         let slots = anchors.shelfSlots
-        let shown = Array(months.suffix(slots.count))
+        let shown = Array(months.sorted { $0.id < $1.id }.suffix(slots.count))
         shelfJarsNode.childNodes.forEach { $0.removeFromParentNode() }
         let eye = CameraView.shelf.position
         sealedSnapshots = sealedSnapshots.filter { id, _ in shown.contains { $0.id == id } }
@@ -475,8 +851,13 @@ final class JarSceneController {
     static let corkPopDuration: TimeInterval = 0.35
     static let starDriftDuration: TimeInterval = 0.8
     static let flightDuration: TimeInterval = 1.6
-    static let crossfadeDuration: TimeInterval = 0.35
-    static let returnDuration: TimeInterval = 1.1
+    /// The camera's pan from the close-up to the destination slot, within the flight (ease in-out).
+    static let flightPanDuration: TimeInterval = 0.8
+    /// With the ritual's 0.5 s beat after it, the camera holds on the landed jar for 0.9 s.
+    static let crossfadeDuration: TimeInterval = 0.4
+    static let returnDuration: TimeInterval = 0.8
+    /// How far the camera stands from the destination jar when it frames it (the jar and its neighbors in view).
+    static let slotFramingDistance: Float = 50
     /// The sealed jar eases to the shelf jars' size (a 0.72 copy of itself) as it lands.
     static let shelfJarScale = Float(JarLayout.shelfScale)
     /// Sticker: drifts in for `stickerApproach`, presses on for `stickerPress`, settles over `stickerSettle`.
@@ -491,6 +872,15 @@ final class JarSceneController {
     /// above the jar's middle so the jar sits low and leaves room for the counter above it.
     private var heroEye: SIMD3<Float> { pivotRestPosition + SIMD3(0, 6.5, 30) }
     private var heroTarget: SIMD3<Float> { pivotRestPosition + SIMD3(0, 2.6, 0) }
+    /// Where the ritual camera is looking right now (the close-up, then the slightly wider sealing shot), so the
+    /// flight to the shelf starts from exactly what's on screen.
+    @ObservationIgnored private var ritualLookTarget = SIMD3<Float>.zero
+
+    /// As the cork pops on, the camera eases back a little (and looks a touch higher) so the stars thrown off the
+    /// rim stay fully in frame: 30 cm from the jar becomes about 37.
+    static let sealPullBack: Float = 1.25
+    static let sealPullBackLift: Float = 1.2
+    static let sealPullBackDuration: TimeInterval = 0.6
 
     /// Stage 1: takes over the view, glides the camera to the jar close-up and fades in the slowly turning rays.
     /// Returns false (and does nothing) if a ritual is already running or the jar is being held.
@@ -516,6 +906,7 @@ final class JarSceneController {
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         cameraNode.simdPosition = heroEye
         cameraNode.simdOrientation = Self.lookOrientation(from: heroEye, to: heroTarget)
+        ritualLookTarget = heroTarget
         SCNTransaction.commit()
         return true
     }
@@ -531,6 +922,7 @@ final class JarSceneController {
         guard isRitualActive else { return }
         freezeContents()
         tuckContentsUnderCork()
+        pullBackForStars()
         if let rays = ritualRays {
             rays.runAction(.sequence([.fadeOut(duration: 0.5), .removeFromParentNode()]))
             ritualRays = nil
@@ -586,11 +978,26 @@ final class JarSceneController {
     }
     private var jarFloorY: Float { Float(JarLayout.baseThickness - JarLayout.height / 2) }
 
+    /// A month of keepsakes: once the jar holds this many, completions earn overflow coins instead of drops.
+    static let itemCapacity = 75
+    /// Items younger than this may still be falling, so they don't count toward the pile height.
+    static let settleTime: Duration = .seconds(2)
+
+    /// True once the jar can't take another keepsake: it holds `itemCapacity` items, or its settled pile has
+    /// reached the seated cork's clearance line.
+    var isFull: Bool {
+        if items.count >= Self.itemCapacity { return true }
+        guard let top = pileTopInJar(settledOnly: true) else { return false }
+        return top >= corkBottomClearanceY
+    }
+
     /// Highest point of the keepsakes in pivot coordinates (from their bounding boxes, so it errs high).
-    func pileTopInJar() -> Float? {
+    /// `settledOnly` skips items dropped within `settleTime`, which may still be in the air.
+    func pileTopInJar(settledOnly: Bool = false) -> Float? {
         var top: Float?
         let toPivot = jarPivotNode.presentation.simdWorldTransform.inverse
         for item in items where item.node.parent != nil && item.node.parent !== scene.rootNode {
+            if settledOnly, item.spawnedAt.duration(to: .now) < Self.settleTime { continue }
             let (lo, hi) = item.node.boundingBox
             let world = item.node.presentation.simdWorldTransform
             for x in [lo.x, hi.x] { for y in [lo.y, hi.y] { for z in [lo.z, hi.z] {
@@ -625,6 +1032,20 @@ final class JarSceneController {
         tuck.timingMode = .easeOut
         container.runAction(tuck)
         logger.info("Tucked an overfilled jar to \(scale, format: .fixed(precision: 2))× under the cork.")
+    }
+
+    /// Eases the camera back along its line of sight (and lifts its gaze slightly) while the cork pops on, starting
+    /// with the lift and settling as the stars spread. A soft ease-out: the move reads as a breath, not a cut.
+    private func pullBackForStars() {
+        let target = heroTarget + SIMD3(0, Self.sealPullBackLift, 0)
+        let eye = target + (heroEye - heroTarget) * Self.sealPullBack
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = Self.sealPullBackDuration
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0.1, 0.25, 1)
+        cameraNode.simdPosition = eye
+        cameraNode.simdOrientation = Self.lookOrientation(from: eye, to: target)
+        SCNTransaction.commit()
+        ritualLookTarget = target
     }
 
     /// 12 small matte stars in honey, cream and terracotta, thrown outward from the rim; they drift up and fade.
@@ -747,8 +1168,8 @@ final class JarSceneController {
         let end = slot + SIMD3(0, Float(JarLayout.height) / 2 * scale, 0)
         let control = (start + end) / 2 + SIMD3(0, 24, 6)  // up and a little toward the room, clear of the shelf
         let camStart = cameraNode.presentation.simdPosition
-        let camEnd = CameraView.shelf.position
-        let camStartTarget = heroTarget
+        let camStartTarget = ritualLookTarget
+        let (camEnd, camEndTarget) = slotFraming(for: end)
         let samples = 96
 
         var jarPositions: [NSValue] = [], jarScales: [NSValue] = [], jarTurns: [NSValue] = []
@@ -765,13 +1186,12 @@ final class JarSceneController {
             let turn = simd_slerp(startTurn, endTurn, e)
             jarTurns.append(NSValue(scnVector4: SCNVector4(turn.imag.x, turn.imag.y, turn.imag.z, turn.real)))
 
-            // The camera eases from the close-up to the Shelf view while watching the jar, then hands off to the
-            // Shelf view's own target over the last stretch.
-            let eye = camStart + (camEnd - camStart) * e
-            let jarLook = p + (camStartTarget - start) * u
-            let blend = max(0, min(1, (e - 0.55) / 0.45))
-            let settle = blend * blend * (3 - 2 * blend)
-            let target = jarLook + (CameraView.shelf.target - jarLook) * settle
+            // The camera pans over the first `flightPanDuration` (ease in-out) to frame the destination slot, then
+            // holds still while the jar arcs in and lands.
+            let pan = min(1, t * Float(Self.flightDuration / Self.flightPanDuration))
+            let c = pan * pan * (3 - 2 * pan)
+            let eye = camStart + (camEnd - camStart) * c
+            let target = camStartTarget + (camEndTarget - camStartTarget) * c
             var q = Self.lookOrientation(from: eye, to: target)
             if let previous, simd_dot(previous.vector, q.vector) < 0 { q = simd_quatf(vector: -q.vector) }
             previous = q
@@ -786,7 +1206,7 @@ final class JarSceneController {
         jarPivotNode.simdScale = SIMD3(repeating: scale)
         jarPivotNode.simdOrientation = endTurn
         cameraNode.simdPosition = camEnd
-        cameraNode.simdOrientation = Self.lookOrientation(from: camEnd, to: CameraView.shelf.target)
+        cameraNode.simdOrientation = Self.lookOrientation(from: camEnd, to: camEndTarget)
         SCNTransaction.commit()
         func keyframes(_ keyPath: String, _ values: [NSValue]) -> SCNAnimation {
             let animation = CAKeyframeAnimation(keyPath: keyPath)
@@ -803,6 +1223,35 @@ final class JarSceneController {
         cameraNode.addAnimation(keyframes("orientation", camOrientations), forKey: "ritual.camera.orientation")
     }
 
+    /// Where the camera settles while a sealed jar lands at `jarCenter`. A slot the Desk view already shows (the
+    /// lower back shelf) only gets a subtle shift: the Desk view, turned a little toward the jar. Any other slot gets
+    /// its own framing: `slotFramingDistance` from the jar on its line to the Shelf view's eye (so the sticker, which
+    /// faces that eye, faces the camera), a touch above it.
+    func slotFraming(for jarCenter: SIMD3<Float>) -> (eye: SIMD3<Float>, target: SIMD3<Float>) {
+        let desk = CameraView.desk
+        if isVisibleFromDesk(jarCenter) {
+            return (desk.position, desk.target + (jarCenter - desk.target) * 0.3)
+        }
+        let toEye = simd_normalize(CameraView.shelf.position - jarCenter)
+        let eye = jarCenter + toEye * Self.slotFramingDistance + SIMD3(0, 4, 0)
+        return (eye, jarCenter)
+    }
+
+    /// Whether a point sits comfortably inside the Desk view at the narrowest window (760 x 560), with a margin.
+    private func isVisibleFromDesk(_ point: SIMD3<Float>) -> Bool {
+        guard let camera = cameraNode.camera else { return false }
+        let desk = CameraView.desk
+        var pose = simd_float4x4(Self.lookOrientation(from: desk.position, to: desk.target))
+        pose.columns.3 = SIMD4(desk.position, 1)
+        let view = pose.inverse
+        let q = view * SIMD4(point, 1)
+        guard q.z < 0 else { return false }
+        let tanHalf = Float(tan(camera.fieldOfView * .pi / 360))
+        let x = (q.x / -q.z) / (tanHalf * Float(760.0 / 560.0))
+        let y = (q.y / -q.z) / tanHalf
+        return abs(x) < 0.85 && abs(y) < 0.85
+    }
+
     /// Stage 4a: right after the month is archived, the landed jar becomes that month's shelf jar: a copy of it,
     /// exactly where it stands (real keepsakes, cork and sticker), replaces the generated jar for this session,
     /// and the flying original vanishes in the same frame, so nothing visibly changes.
@@ -815,6 +1264,11 @@ final class JarSceneController {
         snapshot.name = "sealedJar"
         snapshot.removeAllAnimations()
         snapshot.enumerateHierarchy { node, _ in
+            // Its own glass, cork and rim: later shop changes to the active jar must not reach sealed history.
+            if ["jar", "corkLid", "cork.brassRim"].contains(node.name ?? ""), let geometry = node.geometry?.copy() as? SCNGeometry {
+                geometry.materials = geometry.materials.map { $0.copy() as! SCNMaterial }
+                node.geometry = geometry
+            }
             node.physicsBody = nil
             node.removeAllActions()
             node.castsShadow = false
@@ -979,6 +1433,18 @@ final class JarSceneController {
 
     /// Screen-space bounds of the jar in desk view, for starting a drag only when it begins on the jar.
     /// `size` is the SceneView's size in points (origin top-left).
+    /// Where a world point lands on the stage (top-left origin, points), as `SCNView.projectPoint` would give it;
+    /// nil if it's behind the camera. SwiftUI's `SceneView` exposes no `SCNView`, so this uses the camera directly.
+    func screenPoint(of world: SIMD3<Float>, in size: CGSize) -> CGPoint? {
+        guard size.width > 0, size.height > 0, let camera = cameraNode.camera else { return nil }
+        let q = cameraNode.presentation.simdWorldTransform.inverse * SIMD4(world, 1)
+        guard q.z < 0 else { return nil }
+        let tanHalf = Float(tan(camera.fieldOfView * .pi / 360))
+        let x = CGFloat((q.x / -q.z) / (tanHalf * Float(size.width / size.height)))
+        let y = CGFloat((q.y / -q.z) / tanHalf)
+        return CGPoint(x: (x + 1) / 2 * size.width, y: (1 - y) / 2 * size.height)
+    }
+
     func jarScreenRect(in size: CGSize) -> CGRect? {
         guard currentView == .desk, size.width > 0, size.height > 0, let camera = cameraNode.camera else { return nil }
         let view = cameraNode.presentation.simdWorldTransform.inverse

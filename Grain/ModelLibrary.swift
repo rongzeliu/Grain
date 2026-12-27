@@ -26,6 +26,19 @@ struct ItemPrototype {
 enum ModelLibrary {
     /// The scene is authored in centimeters; the USDZ files are in meters.
     static let sceneUnitsPerMeter: Float = 100
+
+    /// Every keepsake is a charm: this fraction of its file's real-world size, so a month of drops (about 75)
+    /// settles below the seated cork. Measured: at 0.78 only ~36 fit; at 0.58, 75 settle with room to spare.
+    static let charmScale: Float = 0.58
+
+    /// Size relative to the file's real-world size: the charm scale, with a per-model trim so the keepsakes read
+    /// as one set in the jar.
+    static func sizeFactor(for item: JarItem) -> Float {
+        switch item {
+        case .code: charmScale * 0.82  // Clawd ran large beside the dumbbell and piano
+        default: charmScale
+        }
+    }
     /// Collision margin in centimeters. SceneKit's default (0.04 units) is fine at this scale; stated for clarity.
     static let collisionMargin: CGFloat = 0.04
     /// Directions sampled to build the reduced hull. More directions = tighter hull, slower contacts.
@@ -91,7 +104,8 @@ enum ModelLibrary {
             upper = simd_max(upper, point)
         }
         let center = (lower + upper) / 2
-        let scale = sceneUnitsPerMeter
+        // The same scale feeds the collision hull and the reported size below, so the hull keeps hugging the mesh.
+        let scale = sceneUnitsPerMeter * sizeFactor(for: item)
         oriented.simdScale = SIMD3(repeating: scale)
         oriented.simdPosition = -center * scale
 

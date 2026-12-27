@@ -11,6 +11,8 @@ struct GoalsSidebarView: View {
     let store: GoalStore
     @AppStorage("sidebar.collapsed") private var isCollapsed = false
     @AppStorage("sidebar.tab") private var tab: SidebarTab = .today
+    /// The shop drawer's state; the drawer itself is mounted by the parent, behind this panel's right edge.
+    @Binding var showsShop: Bool
     @Environment(\.undoManager) private var undoManager
 
     static let width: CGFloat = 272
@@ -27,6 +29,7 @@ struct GoalsSidebarView: View {
                 }
                 .buttonStyle(.plain)
                 .background { SidebarSurface(cornerRadius: 10) }
+                .background { CoinTargetReporter() }  // coins land here while the panel is hidden
                 .help("Show goals (⌘\\)")
                 .transition(.opacity)
             } else {
@@ -42,6 +45,11 @@ struct GoalsSidebarView: View {
             // ⌘Z normally reaches the delete through Edit › Undo (the store registers it with the window's undo
             // manager); this backup only exists while an undo is pending and no text is being edited, so it
             // never takes ⌘Z away from a text field.
+            if showsShop, !isCollapsed {
+                Button("") { showsShop = false }
+                    .keyboardShortcut(.cancelAction)
+                    .hidden()
+            }
             if store.lastDeleted != nil, !store.isEditingText {
                 Button("") { store.undoLastDelete() }
                     .keyboardShortcut("z", modifiers: .command)
@@ -51,6 +59,7 @@ struct GoalsSidebarView: View {
         .onAppear { store.undoManager = undoManager }
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .environment(\.colorScheme, .light)  // a light, warm material regardless of the system appearance
+        .onChange(of: isCollapsed) { _, collapsed in if collapsed { showsShop = false } }
         .animation(.snappy(duration: 0.28), value: isCollapsed)
     }
 
@@ -59,6 +68,7 @@ struct GoalsSidebarView: View {
             HStack(alignment: .firstTextBaseline) {
                 TabSwitch(tab: $tab)
                 Spacer()
+                CoinCounter(coins: store.coins, event: store.coinEvent, isShopOpen: showsShop) { showsShop.toggle() }
                 Text(summary)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .monospacedDigit()
@@ -419,11 +429,14 @@ private struct WeeklyRow: View {
             HStack(spacing: 7) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
+                        // Crossed out once the week's target is met, like a checked Today task.
                         Text(goal.title)
                             .font(.system(size: 13))
-                            .foregroundStyle(GrainUI.ink.opacity(0.88))
+                            .foregroundStyle(GrainUI.ink.opacity(isDone ? 0.42 : 0.88))
+                            .strikethrough(isDone, color: GrainUI.ink.opacity(0.35))
                             .lineLimit(1)
                         PillarDot(pillar: goal.pillar)
+                            .opacity(isDone ? 0.6 : 1)
                     }
                     WeeklySubtitle(goal: goal, nudge: store.runwayNudge(for: goal), showsProgress: false)
                 }
@@ -460,6 +473,8 @@ private struct WeeklyRow: View {
             Button("Delete Goal", role: .destructive) { store.deleteWeekly(goal.id) }
         }
     }
+
+    private var isDone: Bool { goal.completedCount >= goal.targetCount }
 }
 
 private struct StepButton: View {
@@ -739,6 +754,125 @@ private struct TargetStepper: View {
                 .frame(minWidth: 34)
             StepButton(systemImage: "plus", help: "More per week") { target += 1 }
                 .disabled(target >= GoalStore.targetRange.upperBound)
+        }
+    }
+}
+
+/// Quiet coin count: a brass coin and tabular digits. Each award floats a brief "+1" (or "+5") up from it. Overflow
+/// coins fly in from the jar (`CoinFlights`): until one lands it isn't counted, then the counter pulses.
+private struct CoinCounter: View {
+    let coins: Int
+    let event: GoalStore.CoinEvent?
+    /// The counter is the shop's button.
+    let isShopOpen: Bool
+    let toggleShop: () -> Void
+    @State private var isHovering = false
+    @Environment(CoinFlights.self) private var flights: CoinFlights?
+    @State private var shown: Shown?
+    @State private var risen = false
+    /// Bumps on every increase: the counter dips as if it caught the coin's weight, bops up, and settles.
+    @State private var catches = 0
+
+    private struct Shown: Equatable {
+        let id = UUID()
+        let amount: Int
+    }
+
+    private var displayed: Int { max(0, coins - (flights?.pendingAmount ?? 0)) }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            CoinGlyph(size: 10)
+            Text("\(displayed)")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(GrainUI.ink.opacity(0.6))
+                .contentTransition(.numericText(value: Double(displayed)))
+        }
+        .keyframeAnimator(initialValue: Catch(), trigger: catches) { content, value in
+            content.scaleEffect(value.scale).offset(y: value.offset)
+        } keyframes: { _ in
+            KeyframeTrack(\.offset) {
+                CubicKeyframe(3.5, duration: 0.08)   // dips under the weight
+                CubicKeyframe(-4, duration: 0.14)    // bops up
+                SpringKeyframe(0, duration: 0.42, spring: .init(duration: 0.42, bounce: 0.3))  // settles
+            }
+            KeyframeTrack(\.scale) {
+                LinearKeyframe(1, duration: 0.08)
+                CubicKeyframe(1.06, duration: 0.14)
+                SpringKeyframe(1, duration: 0.42, spring: .init(duration: 0.42, bounce: 0.3))
+            }
+        }
+        .overlay(alignment: .top) {
+            if let shown {
+                Text("+\(shown.amount)")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(CoinGlyph.brass)
+                    .offset(y: risen ? -16 : -4)
+                    .opacity(risen ? 0 : 1)
+                    .allowsHitTesting(false)
+                    .id(shown.id)
+            }
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(GrainUI.ink.opacity(isShopOpen ? 0.08 : (isHovering ? 0.05 : 0)))
+        }
+        .background { CoinTargetReporter() }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggleShop)
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
+        .animation(.snappy(duration: 0.3), value: displayed)
+        .onChange(of: event) { _, new in
+            guard let new else { return }
+            // Overflow coins announce themselves when they land, not when they're awarded.
+            if case .overflow = new.source, flights != nil { return }
+            celebrate(new.amount)
+        }
+        .onChange(of: flights?.lastLanding) { _, landing in
+            guard let landing else { return }
+            celebrate(landing.amount)
+        }
+        .help(isShopOpen ? "Close the shop" : "\(displayed == 1 ? "1 coin" : "\(displayed) coins") · Open the shop")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(displayed == 1 ? "1 coin" : "\(displayed) coins")
+        .accessibilityHint("Opens the shop")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { toggleShop() }
+    }
+
+    private struct Catch {
+        var offset: CGFloat = 0
+        var scale: CGFloat = 1
+    }
+
+    /// The "+N" fade-up and the catch-and-bop, for a landed coin or a bonus.
+    private func celebrate(_ amount: Int) {
+        catches += 1
+        let next = Shown(amount: amount)
+        shown = next
+        risen = false
+        withAnimation(.easeOut(duration: 0.9).delay(0.05)) { risen = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            if shown?.id == next.id { shown = nil }
+        }
+    }
+}
+
+/// Tells `CoinFlights` where coins should land: the frame of the view it sits behind, in global coordinates.
+private struct CoinTargetReporter: View {
+    @Environment(CoinFlights.self) private var flights: CoinFlights?
+
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear
+                .onAppear { flights?.target = proxy.frame(in: .global) }
+                .onChange(of: proxy.frame(in: .global)) { _, frame in flights?.target = frame }
         }
     }
 }

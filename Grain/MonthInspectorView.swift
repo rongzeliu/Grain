@@ -20,7 +20,7 @@ struct MonthInspectorView: View {
                     Text(month.fullTitle)
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(GrainUI.ink.opacity(0.9))
-                    Text(month.entries.count == 1 ? "1 goal completed" : "\(month.entries.count) goals completed")
+                    Text(month.entries.count == 1 ? "1 task done" : "\(month.entries.count) tasks done")
                         .font(.system(size: 11))
                         .monospacedDigit()
                         .foregroundStyle(GrainUI.ink.opacity(0.5))

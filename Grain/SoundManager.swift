@@ -15,6 +15,10 @@ enum SoundEffect: String, CaseIterable {
     case counterTick, lidSeal, sealSuccess
     /// The month sticker pressing onto the glass. Silent until a `sticker` sound file is added.
     case stickerSlap
+    /// A coin earned (overflow completion, weekly quest, seal bonus). Silent until a `coin` sound file is added.
+    case coin
+    /// An overflow keepsake vanishing in a puff of smoke.
+    case poof
 
     /// Bundle file name (without extension).
     var fileName: String {
@@ -53,6 +57,19 @@ final class SoundManager {
     private var lastAnyImpact: TimeInterval = 0
     private let logger = Logger(subsystem: "robinliu.Grain", category: "Sound")
 
+    /// Silences every sound and keeps the audio engine off. On by default under XCTest, with `GRAIN_MUTE_AUDIO=1`
+    /// in the environment, or with the `--mute-audio` launch argument; off for normal launches.
+    var isMuted = SoundManager.launchedMuted
+    /// Sees every play request, muted or not (tests use it to confirm a sound was asked for while staying silent).
+    var onPlayRequest: ((SoundEffect) -> Void)?
+
+    static var launchedMuted: Bool {
+        let process = ProcessInfo.processInfo
+        return process.environment["XCTestConfigurationFilePath"] != nil
+            || process.environment["GRAIN_MUTE_AUDIO"] == "1"
+            || process.arguments.contains("--mute-audio")
+    }
+
     private init() {
         for _ in 0..<Self.voiceCount {
             let player = AVAudioPlayerNode()
@@ -88,7 +105,7 @@ final class SoundManager {
                 logger.error("Could not load sound \(effect.fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
-        startEngineIfNeeded()
+        if !isMuted { startEngineIfNeeded() }
         logger.info("Preloaded \(self.buffers.count) sounds.")
     }
 
@@ -137,6 +154,8 @@ final class SoundManager {
     /// ±that fraction, so rapid repeats sound organic. Silent if the sound isn't bundled.
     /// `rate` shifts pitch on purpose (0.94 is a touch lower and fuller).
     func play(_ effect: SoundEffect, volume: Float = 1, pitchVariation: Float = 0, rate: Float = 1) {
+        onPlayRequest?(effect)
+        guard !isMuted else { return }
         if !isPreloaded { preloadAll() }
         guard let buffer = buffers[effect], volume > 0 else { return }
         startEngineIfNeeded()
@@ -151,11 +170,17 @@ final class SoundManager {
         if !voice.player.isPlaying { voice.player.play() }
     }
 
+    /// The overflow keepsake's smoke puff, a little different each time.
+    func playPoof() { play(.poof, volume: 0.6, pitchVariation: 0.04) }
+
+    /// A coin landing in the counter.
+    func playCoin() { play(.coin, volume: 0.5, pitchVariation: 0.03) }
+
     /// For physics contacts: at most one sound per `source` every `impactCooldown`, louder for harder hits.
     /// `speed` and `fullVolumeSpeed` share units (e.g. cm/s); hits below `minimumSpeed` make no sound.
     func playImpact(_ effect: SoundEffect, source: AnyHashable, speed: Float, fullVolumeSpeed: Float,
                     minimumSpeed: Float = 0, maxVolume: Float = 1) {
-        guard speed > minimumSpeed, fullVolumeSpeed > 0 else { return }
+        guard !isMuted, speed > minimumSpeed, fullVolumeSpeed > 0 else { return }
         let now = CACurrentMediaTime()
         if let last = lastImpact[source], now - last < Self.impactCooldown { return }
         guard now - lastAnyImpact >= Self.impactGlobalGap else { return }
@@ -169,7 +194,7 @@ final class SoundManager {
     // MARK: - Engine
 
     private func startEngineIfNeeded() {
-        guard !engine.isRunning else { return }
+        guard !isMuted, !engine.isRunning else { return }
         do {
             try engine.start()
             // Start every voice now (idle until a buffer is scheduled): starting a player node costs several ms,

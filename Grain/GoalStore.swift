@@ -243,9 +243,53 @@ nonisolated struct SavedJarItem: Codable, Equatable {
     }
 }
 
+/// A keepsake slot taken on some day: the goal whose completion dropped it, the item, and the completion's log entry.
+nonisolated struct KeepsakeClaim: Codable, Equatable {
+    let goalID: UUID
+    let itemID: UUID
+    let entryID: UUID?
+}
+
+/// One day's keepsakes and coin payouts: every completion drops a keepsake until the jar is full; after that each is
+/// overflow and earns a coin, at most `GoalStore.overflowCoinsPerDay` a day and never twice for the same goal.
+nonisolated struct DailyPayout: Codable, Equatable {
+    /// Today's dropped keepsakes in the order they fell (so an uncheck or delete takes out the right one).
+    var keepsakes: [KeepsakeClaim] = []
+    /// Goals that already earned today's overflow coin (so uncheck + re-check can't farm).
+    var paidCoinGoalIDs: [UUID] = []
+
+    var keepsakeGoalIDs: [UUID] { keepsakes.map(\.goalID) }
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case keepsakes, paidCoinGoalIDs
+        // Version 5 kept one keepsake a day.
+        case keepsakeGoalID, keepsakeItemID, keepsakeEntryID
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        paidCoinGoalIDs = try c.decodeIfPresent([UUID].self, forKey: .paidCoinGoalIDs) ?? []
+        if let claims = try c.decodeIfPresent([KeepsakeClaim].self, forKey: .keepsakes) {
+            keepsakes = claims
+        } else if let goalID = try c.decodeIfPresent(UUID.self, forKey: .keepsakeGoalID),
+                  let itemID = try c.decodeIfPresent(UUID.self, forKey: .keepsakeItemID) {
+            keepsakes = [KeepsakeClaim(goalID: goalID, itemID: itemID,
+                                       entryID: try c.decodeIfPresent(UUID.self, forKey: .keepsakeEntryID))]
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(keepsakes, forKey: .keepsakes)
+        try c.encode(paidCoinGoalIDs, forKey: .paidCoinGoalIDs)
+    }
+}
+
 /// Everything Grain keeps between launches.
 nonisolated struct GrainState: Codable {
-    var version = 4
+    var version = 7
     var daily: [DailyGoal] = []
     var weekly: [WeeklyGoal] = []
     var jarItems: [SavedJarItem] = []
@@ -258,10 +302,24 @@ nonisolated struct GrainState: Codable {
     var activeMonthEntries: [CompletedLogEntry] = []
     /// Sealed months, oldest first.
     var archivedMonths: [ArchivedMonth] = []
+    var coins = 0
+    /// Payout records by local day (yyyy-MM-dd), kept for the last week or so.
+    var dailyPayouts: [String: DailyPayout] = [:]
+    /// Months (yyyy-MM) whose seal bonus has been paid.
+    var sealedMonthsPaid: [String] = []
+    /// Weekly goals whose quest bonus has been paid, as "<weekID>|<goal id>" (current week only).
+    var paidWeeklyQuests: [String] = []
+    /// Shop items bought (the free defaults are always owned and needn't be listed).
+    var unlockedShopItemIDs: [String] = []
+    /// The item in use on each shop shelf; a missing category uses its free default.
+    var equippedShopItems: [ShopCategory: String] = [:]
 
     init(daily: [DailyGoal] = [], weekly: [WeeklyGoal] = [], jarItems: [SavedJarItem] = [],
          lastActiveDate: String? = nil, weekID: String? = nil, activeMonthID: String? = nil,
-         activeMonthEntries: [CompletedLogEntry] = [], archivedMonths: [ArchivedMonth] = []) {
+         activeMonthEntries: [CompletedLogEntry] = [], archivedMonths: [ArchivedMonth] = [],
+         coins: Int = 0, dailyPayouts: [String: DailyPayout] = [:], sealedMonthsPaid: [String] = [],
+         paidWeeklyQuests: [String] = [], unlockedShopItemIDs: [String] = [],
+         equippedShopItems: [ShopCategory: String] = [:]) {
         self.daily = daily
         self.weekly = weekly
         self.jarItems = jarItems
@@ -270,10 +328,18 @@ nonisolated struct GrainState: Codable {
         self.activeMonthID = activeMonthID
         self.activeMonthEntries = activeMonthEntries
         self.archivedMonths = archivedMonths
+        self.coins = coins
+        self.dailyPayouts = dailyPayouts
+        self.sealedMonthsPaid = sealedMonthsPaid
+        self.paidWeeklyQuests = paidWeeklyQuests
+        self.unlockedShopItemIDs = unlockedShopItemIDs
+        self.equippedShopItems = equippedShopItems
     }
 
     private enum CodingKeys: String, CodingKey {
         case version, daily, weekly, jarItems, lastActiveDate, weekID, activeMonthID, activeMonthEntries, archivedMonths
+        case coins, dailyPayouts, sealedMonthsPaid, paidWeeklyQuests
+        case unlockedShopItemIDs, equippedShopItems
     }
 
     init(from decoder: Decoder) throws {
@@ -287,6 +353,16 @@ nonisolated struct GrainState: Codable {
         activeMonthID = try c.decodeIfPresent(String.self, forKey: .activeMonthID)
         activeMonthEntries = try c.decodeIfPresent([CompletedLogEntry].self, forKey: .activeMonthEntries) ?? []
         archivedMonths = try c.decodeIfPresent([ArchivedMonth].self, forKey: .archivedMonths) ?? []
+        coins = try c.decodeIfPresent(Int.self, forKey: .coins) ?? 0
+        dailyPayouts = try c.decodeIfPresent([String: DailyPayout].self, forKey: .dailyPayouts) ?? [:]
+        sealedMonthsPaid = try c.decodeIfPresent([String].self, forKey: .sealedMonthsPaid) ?? []
+        paidWeeklyQuests = try c.decodeIfPresent([String].self, forKey: .paidWeeklyQuests) ?? []
+        unlockedShopItemIDs = try c.decodeIfPresent([String].self, forKey: .unlockedShopItemIDs) ?? []
+        // Read as plain strings so an unknown category (from a newer build) is skipped, not fatal.
+        let equipped = try c.decodeIfPresent([String: String].self, forKey: .equippedShopItems) ?? [:]
+        equippedShopItems = Dictionary(uniqueKeysWithValues: equipped.compactMap { key, value in
+            ShopCategory(rawValue: key).map { ($0, value) }
+        })
         migrateRepeatingDailyGoals(try c.decodeIfPresent([LegacySchedule].self, forKey: .daily) ?? [])
     }
 
@@ -383,6 +459,57 @@ final class GoalStore {
     private(set) var archivedMonths: [ArchivedMonth] {
         didSet { jar.showArchivedMonths(archivedMonths) }
     }
+    /// Coins: +1 per overflow completion with the jar full (up to `overflowCoinsPerDay` a day), +`questBonus` when a
+    /// weekly goal reaches its target, +`sealBonus` per sealed month.
+    private(set) var coins: Int
+    /// The latest award, for the sidebar's brief "+1" (a new id each time).
+    private(set) var coinEvent: CoinEvent?
+    /// Called for every completion while the jar is full, with the keepsake that would have dropped and the coin it
+    /// earned (nil once today's overflow coins are used up), so the scene can poof it (into a coin).
+    @ObservationIgnored var onOverflow: ((Overflow) -> Void)?
+    /// Bumps on every completion, whatever it dropped or earned, so the "tasks done" counter can pulse.
+    private(set) var completionPulse = 0
+    @ObservationIgnored private var dailyPayouts: [String: DailyPayout]
+    @ObservationIgnored private var sealedMonthsPaid: [String]
+    @ObservationIgnored private var paidWeeklyQuests: [String]
+    /// Shop items bought; the free defaults are always owned on top of these.
+    private(set) var unlockedShopItemIDs: Set<String>
+    /// The item in use on each shop shelf (always filled; see `equippedItem(in:)`).
+    private(set) var equippedShopItems: [ShopCategory: String]
+    /// Keepsakes the last delete took out of the jar, so undoing it can drop them again.
+    @ObservationIgnored private var lastDeletedKeepsakes: [ReleasedKeepsake] = []
+    static let overflowCoinsPerDay = 3
+    static let questBonus = 5
+    static let sealBonus = 5
+    /// Days of payout records kept (a week, so undoing a session from earlier in the week still finds its keepsake).
+    static let payoutHistoryDays = 8
+
+    struct CoinEvent: Equatable, Identifiable {
+        let id = UUID()
+        let amount: Int
+        let source: CoinSource
+    }
+
+    enum CoinSource: Equatable {
+        /// A completion with the jar full: `item` is the keepsake it would have dropped.
+        case overflow(item: JarItem)
+        case weeklyQuest(goalID: UUID)
+        case seal(monthID: String)
+    }
+
+    /// A completion that found the jar full: the keepsake that would have dropped, and its coin if it earned one.
+    struct Overflow: Equatable {
+        let item: JarItem
+        let coin: CoinEvent?
+    }
+
+    /// Where a released keepsake was attached on its goal, so undo can attach a new drop in the same place.
+    private enum ReleasedKeepsake {
+        case daily(entryID: UUID?)
+        case todayCheck(entryID: UUID?)
+        case session(entryID: UUID?)
+    }
+
     /// The last deleted goal, restorable with `undoLastDelete()` for `undoWindow` after the delete.
     private(set) var lastDeleted: DeletedGoal?
     /// The window's undo manager (set by the sidebar), so ⌘Z / Edit › Undo can restore a deleted goal.
@@ -409,6 +536,12 @@ final class GoalStore {
         activeMonthID = state.activeMonthID ?? current.monthID
         activeMonthEntries = state.activeMonthEntries
         archivedMonths = state.archivedMonths
+        coins = max(0, state.coins)
+        dailyPayouts = state.dailyPayouts
+        sealedMonthsPaid = state.sealedMonthsPaid
+        paidWeeklyQuests = state.paidWeeklyQuests
+        unlockedShopItemIDs = Set(state.unlockedShopItemIDs.filter { ShopCatalog.item($0) != nil })
+        equippedShopItems = Self.validEquipment(state.equippedShopItems, unlocked: Set(state.unlockedShopItemIDs))
         jar.showArchivedMonths(state.archivedMonths)
         jar.restoreSavedItems(state.jarItems)
         jar.onContentsChanged = { [weak self] in self?.save() }
@@ -479,6 +612,8 @@ final class GoalStore {
         if previousDay != current.key {
             daily.removeAll(where: \.isCompleted)
             for index in weekly.indices { weekly[index].todayCheck = nil }
+            let kept = Set(dailyPayouts.keys.sorted().suffix(Self.payoutHistoryDays))
+            dailyPayouts = dailyPayouts.filter { kept.contains($0.key) }
             changed = true
         }
         if previousWeek != current.weekID {
@@ -487,6 +622,7 @@ final class GoalStore {
                 weekly[index].manualCount = 0
                 weekly[index].spawnedItemIDs = []
             }
+            paidWeeklyQuests.removeAll { !$0.hasPrefix(current.weekID + "|") }
             changed = true
         }
         // An empty month has nothing to seal: just start collecting the new one.
@@ -529,6 +665,10 @@ final class GoalStore {
         let sealed = archivedMonths.first { $0.id == id }!
         activeMonthEntries = []
         activeMonthID = CalendarDay(now()).monthID
+        if !sealedMonthsPaid.contains(id) {
+            sealedMonthsPaid.append(id)
+            award(Self.sealBonus, from: .seal(monthID: id))
+        }
         logger.info("Sealed \(id, privacy: .public): \(sealed.entries.count) entries")
         save()
         return sealed
@@ -576,6 +716,150 @@ final class GoalStore {
                 return
             }
         }
+    }
+
+    // MARK: - Keepsakes and coins
+
+    /// A completion today. Every one gets the pop and bumps "tasks done". It drops the pillar's keepsake (returned)
+    /// unless the jar is full; then it's overflow: no item, and +1 coin if this goal hasn't been paid today and the
+    /// day's cap isn't reached. If the jar is only held (inspecting), nothing drops.
+    private func payOut(goalID: UUID, pillar: Pillar, entryID: UUID) -> UUID? {
+        SoundManager.shared.play(.pop, volume: 0.55, pitchVariation: 0.04)
+        completionPulse += 1
+        var record = dailyPayouts[today.key] ?? DailyPayout()
+        defer { dailyPayouts[today.key] = record }
+        if !jar.isFull {
+            guard let itemID = jar.drop(pillar.item, playsSound: false) else { return nil }
+            record.keepsakes.append(KeepsakeClaim(goalID: goalID, itemID: itemID, entryID: entryID))
+            return itemID
+        }
+        var coin: CoinEvent?
+        if !record.paidCoinGoalIDs.contains(goalID), record.paidCoinGoalIDs.count < Self.overflowCoinsPerDay {
+            record.paidCoinGoalIDs.append(goalID)
+            coin = award(1, from: .overflow(item: pillar.item))
+        }
+        onOverflow?(Overflow(item: pillar.item, coin: coin))
+        return nil
+    }
+
+    /// The keepsake `itemID` left the jar with its goal. Coins already earned stay.
+    private func releaseKeepsake(itemID: UUID?) {
+        guard let itemID else { return }
+        for (day, record) in dailyPayouts where record.keepsakes.contains(where: { $0.itemID == itemID }) {
+            dailyPayouts[day]?.keepsakes.removeAll { $0.itemID == itemID }
+        }
+    }
+
+    /// The keepsake dropped by the completion logged as `entryID`, if it dropped one.
+    private func keepsakeItem(forEntry entryID: UUID?) -> UUID? {
+        guard let entryID else { return nil }
+        return dailyPayouts.values.lazy.flatMap(\.keepsakes).first { $0.entryID == entryID }?.itemID
+    }
+
+    /// Today's claim for `itemID`, if that item dropped today.
+    private func todayClaim(for itemID: UUID?) -> KeepsakeClaim? {
+        guard let itemID else { return nil }
+        return dailyPayouts[today.key]?.keepsakes.first { $0.itemID == itemID }
+    }
+
+    /// Takes a deleted goal's keepsake out of the jar if it holds one of today's slots (earlier days' items stay).
+    private func releaseIfTodays(_ itemID: UUID?) -> KeepsakeClaim? {
+        guard let claim = todayClaim(for: itemID) else { return nil }
+        jar.popOutItem(id: claim.itemID)
+        releaseKeepsake(itemID: claim.itemID)
+        return claim
+    }
+
+    /// Drops a keepsake again for a restored goal, if the jar has room.
+    private func reclaimKeepsake(goalID: UUID, pillar: Pillar, entryID: UUID?) -> UUID? {
+        var record = dailyPayouts[today.key] ?? DailyPayout()
+        guard !jar.isFull, let itemID = jar.drop(pillar.item) else { return nil }
+        record.keepsakes.append(KeepsakeClaim(goalID: goalID, itemID: itemID, entryID: entryID))
+        dailyPayouts[today.key] = record
+        return itemID
+    }
+
+    /// +`questBonus` for each of `raised` that just reached its weekly target, once per goal per week.
+    private func payWeeklyQuests(raised: [UUID]) {
+        for id in raised {
+            guard let goal = weekly.first(where: { $0.id == id }), goal.completedCount >= goal.targetCount else { continue }
+            let key = "\(today.weekID)|\(id.uuidString)"
+            guard !paidWeeklyQuests.contains(key) else { continue }
+            paidWeeklyQuests.append(key)
+            award(Self.questBonus, from: .weeklyQuest(goalID: id))
+        }
+    }
+
+    /// Overflow coins make their sound when they land in the counter (see `onOverflow`); the rest chime now.
+    @discardableResult
+    private func award(_ amount: Int, from source: CoinSource) -> CoinEvent {
+        coins += amount
+        let event = CoinEvent(amount: amount, source: source)
+        coinEvent = event
+        if case .overflow = source, onOverflow != nil { return event }
+        SoundManager.shared.playCoin()
+        return event
+    }
+
+    // MARK: - Shop
+
+    enum PurchaseResult: Equatable {
+        case purchased, alreadyOwned, insufficientFunds, unknownItem
+    }
+
+    func owns(_ id: String) -> Bool { ShopCatalog.defaultIDs.contains(id) || unlockedShopItemIDs.contains(id) }
+
+    func isEquipped(_ id: String) -> Bool {
+        guard let item = ShopCatalog.item(id) else { return false }
+        return equippedItem(in: item.category).id == id
+    }
+
+    func equippedItem(in category: ShopCategory) -> ShopItem {
+        equippedShopItems[category].flatMap(ShopCatalog.item) ?? ShopCatalog.defaultItem(for: category)
+    }
+
+    func canAfford(_ id: String) -> Bool { ShopCatalog.item(id).map { coins >= $0.price } ?? false }
+
+    /// Buys an item: checks the balance, takes the coins, unlocks it, puts it to use and saves. Owned items, unknown
+    /// ids and short balances change nothing.
+    @discardableResult
+    func purchaseItem(_ id: String) -> PurchaseResult {
+        guard let item = ShopCatalog.item(id) else { return .unknownItem }
+        guard !owns(id) else { return .alreadyOwned }
+        guard coins >= item.price else { return .insufficientFunds }
+        coins -= item.price
+        unlockedShopItemIDs.insert(id)
+        equippedShopItems[item.category] = id
+        SoundManager.shared.playCoin()
+        logger.info("Bought \(id, privacy: .public) for \(item.price) coins")
+        save()
+        return .purchased
+    }
+
+    /// Puts an owned item to use on its shelf. Returns false for items not owned (or unknown).
+    @discardableResult
+    func equipItem(_ id: String) -> Bool {
+        guard let item = ShopCatalog.item(id), owns(id) else { return false }
+        guard !isEquipped(id) else { return true }
+        equippedShopItems[item.category] = id
+        SoundManager.shared.play(.counterTick, volume: 0.45, pitchVariation: 0.02)
+        save()
+        return true
+    }
+
+    /// Every category gets an owned, known item; anything else falls back to the free default.
+    private static func validEquipment(_ saved: [ShopCategory: String], unlocked: Set<String>) -> [ShopCategory: String] {
+        var result: [ShopCategory: String] = [:]
+        for category in ShopCategory.allCases {
+            let fallback = ShopCatalog.defaultItem(for: category).id
+            if let id = saved[category], let item = ShopCatalog.item(id), item.category == category,
+               item.isFree || unlocked.contains(id) {
+                result[category] = id
+            } else {
+                result[category] = fallback
+            }
+        }
+        return result
     }
 
     // MARK: - Counting Today checks toward the week
@@ -627,6 +911,7 @@ final class GoalStore {
         var goal = daily[index]
         if goal.isCompleted {
             if let itemID = goal.spawnedItemID { jar.popOutItem(id: itemID) }
+            releaseKeepsake(itemID: goal.spawnedItemID)
             uncountSession(goal.countedWeeklyIDs)
             removeCompletion(goal.logEntryID)
             goal.spawnedItemID = nil
@@ -634,20 +919,28 @@ final class GoalStore {
             goal.logEntryID = nil
             goal.isCompleted = false
         } else {
-            goal.spawnedItemID = jar.drop(goal.pillar.item)
+            let entryID = recordCompletion(title: goal.title, pillar: goal.pillar)
+            goal.spawnedItemID = payOut(goalID: goal.id, pillar: goal.pillar, entryID: entryID)
             goal.countedWeeklyIDs = countSession(for: goal.pillar)
-            goal.logEntryID = recordCompletion(title: goal.title, pillar: goal.pillar)
+            payWeeklyQuests(raised: goal.countedWeeklyIDs)
+            goal.logEntryID = entryID
             goal.isCompleted = true
         }
         daily[index] = goal
         save()
     }
 
-    /// Removes the goal; anything it already put in the jar stays there. Undoable for a few seconds.
+    /// Removes the goal. A keepsake it dropped today comes back out; earlier days' items stay.
+    /// Undoable for a few seconds (undo drops the keepsake again if the jar has room).
     func deleteDaily(_ id: DailyGoal.ID) {
         guard let index = daily.firstIndex(where: { $0.id == id }) else { return }
-        let goal = daily.remove(at: index)
-        rememberDeletion(.daily(goal, index: index))
+        var goal = daily.remove(at: index)
+        var released: [ReleasedKeepsake] = []
+        if let claim = releaseIfTodays(goal.spawnedItemID) {
+            goal.spawnedItemID = nil
+            released.append(.daily(entryID: claim.entryID))
+        }
+        rememberDeletion(.daily(goal, index: index), releasing: released)
         save()
     }
 
@@ -660,14 +953,16 @@ final class GoalStore {
         guard let index = weekly.firstIndex(where: { $0.id == id }) else { return }
         if let check = weekly[index].todayCheck, check.day == today.key {
             if let itemID = check.spawnedItemID { jar.popOutItem(id: itemID) }
+            releaseKeepsake(itemID: check.spawnedItemID)
             weekly[index].todayCheck = nil
             uncountSession(check.countedWeeklyIDs)
             removeCompletion(check.logEntryID)
         } else {
             let goal = weekly[index]
-            let itemID = jar.drop(goal.pillar.item)
-            let counted = countSession(for: goal.pillar, scheduledGoal: id)
             let entryID = recordCompletion(title: goal.title, pillar: goal.pillar)
+            let itemID = payOut(goalID: id, pillar: goal.pillar, entryID: entryID)
+            let counted = countSession(for: goal.pillar, scheduledGoal: id)
+            payWeeklyQuests(raised: counted)
             weekly[index].todayCheck = TodayCheck(day: today.key, spawnedItemID: itemID, countedWeeklyIDs: counted, logEntryID: entryID)
         }
         save()
@@ -694,10 +989,12 @@ final class GoalStore {
               weekly[index].completedCount < weekly[index].targetCount else { return }
         weekly[index].completedCount += 1
         weekly[index].manualCount += 1
-        if let itemID = jar.drop(weekly[index].pillar.item) {
+        let entryID = recordCompletion(title: weekly[index].title, pillar: weekly[index].pillar)
+        weekly[index].manualLogEntryIDs.append(entryID)
+        if let itemID = payOut(goalID: id, pillar: weekly[index].pillar, entryID: entryID) {
             weekly[index].spawnedItemIDs.append(itemID)
         }
-        weekly[index].manualLogEntryIDs.append(recordCompletion(title: weekly[index].title, pillar: weekly[index].pillar))
+        payWeeklyQuests(raised: [id])
         save()
     }
 
@@ -709,22 +1006,42 @@ final class GoalStore {
         weekly[index].manualCount -= 1
         weekly[index].completedCount = max(weekly[index].completedCount - 1, 0)
         // Sessions from before the month log existed have no entry to remove.
+        var entryID: UUID?
         if weekly[index].manualLogEntryIDs.count > weekly[index].manualCount {
-            removeCompletion(weekly[index].manualLogEntryIDs.popLast())
+            entryID = weekly[index].manualLogEntryIDs.popLast()
+            removeCompletion(entryID)
         }
-        // A session logged while the jar was held dropped nothing, so the ids can trail the count.
-        if weekly[index].spawnedItemIDs.count > weekly[index].manualCount,
-           let itemID = weekly[index].spawnedItemIDs.popLast() {
+        if let itemID = keepsakeItem(forEntry: entryID), let at = weekly[index].spawnedItemIDs.firstIndex(of: itemID) {
+            // This session was a day's keepsake: take out exactly that item.
+            weekly[index].spawnedItemIDs.remove(at: at)
+            jar.popOutItem(id: itemID)
+            releaseKeepsake(itemID: itemID)
+        } else if weekly[index].spawnedItemIDs.count > weekly[index].manualCount,
+                  let itemID = weekly[index].spawnedItemIDs.popLast() {
+            // Sessions from before the daily cap each dropped an item; overflow sessions dropped none, and a session
+            // logged while the jar was held dropped nothing, so the ids can trail the count.
             jar.popOutItem(id: itemID)
         }
         save()
     }
 
-    /// Removes the goal; its items stay in the jar. Undoable for a few seconds.
+    /// Removes the goal. Keepsakes it dropped today come back out; earlier days' items stay.
+    /// Undoable for a few seconds.
     func deleteWeekly(_ id: WeeklyGoal.ID) {
         guard let index = weekly.firstIndex(where: { $0.id == id }) else { return }
-        let goal = weekly.remove(at: index)
-        rememberDeletion(.weekly(goal, index: index))
+        var goal = weekly.remove(at: index)
+        var released: [ReleasedKeepsake] = []
+        if let claim = releaseIfTodays(goal.todayCheck?.spawnedItemID) {
+            goal.todayCheck?.spawnedItemID = nil
+            released.append(.todayCheck(entryID: claim.entryID))
+        }
+        for itemID in goal.spawnedItemIDs {
+            if let claim = releaseIfTodays(itemID) {
+                goal.spawnedItemIDs.removeAll { $0 == itemID }
+                released.append(.session(entryID: claim.entryID))
+            }
+        }
+        rememberDeletion(.weekly(goal, index: index), releasing: released)
         save()
     }
 
@@ -735,10 +1052,25 @@ final class GoalStore {
     func undoLastDelete() {
         rolloverIfNeeded()
         guard let deleted = lastDeleted else { return }
+        let released = lastDeletedKeepsakes
         switch deleted {
-        case .daily(let goal, let index):
+        case .daily(var goal, let index):
+            for case .daily(let entry) in released {
+                goal.spawnedItemID = reclaimKeepsake(goalID: goal.id, pillar: goal.pillar, entryID: entry)
+            }
             daily.insert(goal, at: min(max(index, 0), daily.count))
-        case .weekly(let goal, let index):
+        case .weekly(var goal, let index):
+            for keepsake in released {
+                switch keepsake {
+                case .todayCheck(let entry):
+                    goal.todayCheck?.spawnedItemID = reclaimKeepsake(goalID: goal.id, pillar: goal.pillar, entryID: entry)
+                case .session(let entry):
+                    if let itemID = reclaimKeepsake(goalID: goal.id, pillar: goal.pillar, entryID: entry) {
+                        goal.spawnedItemIDs.append(itemID)
+                    }
+                case .daily: break
+                }
+            }
             weekly.insert(goal, at: min(max(index, 0), weekly.count))
         }
         expireUndo()
@@ -746,8 +1078,9 @@ final class GoalStore {
     }
 
     /// Only the latest delete is undoable; a new delete replaces it and restarts the timer.
-    private func rememberDeletion(_ deleted: DeletedGoal) {
+    private func rememberDeletion(_ deleted: DeletedGoal, releasing released: [ReleasedKeepsake] = []) {
         lastDeleted = deleted
+        lastDeletedKeepsakes = released
         if let undoManager {
             undoManager.removeAllActions(withTarget: self)
             undoManager.registerUndo(withTarget: self) { store in
@@ -767,6 +1100,7 @@ final class GoalStore {
         undoExpiry?.cancel()
         undoExpiry = nil
         lastDeleted = nil
+        lastDeletedKeepsakes = []
         // Drop the Edit › Undo entry too, unless it's the one running right now.
         if let undoManager, !undoManager.isUndoing { undoManager.removeAllActions(withTarget: self) }
     }
@@ -778,7 +1112,10 @@ final class GoalStore {
         guard let fileURL else { return }
         let state = GrainState(daily: daily, weekly: weekly, jarItems: jar.savedItems(),
                                lastActiveDate: today.key, weekID: today.weekID, activeMonthID: activeMonthID,
-                               activeMonthEntries: activeMonthEntries, archivedMonths: archivedMonths)
+                               activeMonthEntries: activeMonthEntries, archivedMonths: archivedMonths,
+                               coins: coins, dailyPayouts: dailyPayouts, sealedMonthsPaid: sealedMonthsPaid,
+                               paidWeeklyQuests: paidWeeklyQuests, unlockedShopItemIDs: unlockedShopItemIDs.sorted(),
+                               equippedShopItems: equippedShopItems)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()
