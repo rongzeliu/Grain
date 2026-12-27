@@ -12,6 +12,8 @@ struct GrainApp: App {
     /// Created once for the app's lifetime: loading it restores the saved goals and jar contents.
     @State private var store = GoalStore()
     @State private var showsCredits = false
+    /// Starts Sparkle with the app, so scheduled update checks run without opening the menu.
+    private let updater = Updater.shared
 
     var body: some Scene {
         WindowGroup {
@@ -21,6 +23,7 @@ struct GrainApp: App {
         .defaultSize(width: 1100, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton()
                 Button("Credits…") { showsCredits = true }
             }
         }

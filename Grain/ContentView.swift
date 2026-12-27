@@ -81,10 +81,13 @@ struct ContentView: View {
                     .keyboardShortcut(.cancelAction)
                     .hidden()
             }
+            #if DEBUG
             // Dev shortcut: run the seal ritual on demand, even mid-month (archives under the current month).
+            // Debug builds only: in a release a stray ⌘⇧S must never seal someone's month early.
             Button("") { ritual.start(store: store) }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .hidden()
+            #endif
         }
         .frame(minWidth: 760, minHeight: 560)
         .task { jar.preloadModels() }

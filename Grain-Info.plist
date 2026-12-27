@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into Xcode's generated Info.plist. Only keys that have no INFOPLIST_KEY_ build setting live here. -->
+<plist version="1.0">
+<dict>
+	<!-- Sparkle 2 auto-update.
+	     TODO before the first public release: replace both placeholders below.
+	     SUFeedURL: the public appcast (planned: the Grain-releases repo's GitHub Pages site).
+	     SUPublicEDKey: the public key printed by Sparkle's `generate_keys` (the private key stays in your Keychain).
+	     While SUPublicEDKey is still the placeholder, Grain doesn't start the updater and the menu item stays off. -->
+	<key>SUFeedURL</key>
+	<string>https://REPLACE-ME.github.io/Grain-releases/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>REPLACE_WITH_SPARKLE_PUBLIC_ED_KEY</string>
+	<!-- Sandboxed: Sparkle installs through its launcher XPC service. -->
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+</dict>
+</plist>

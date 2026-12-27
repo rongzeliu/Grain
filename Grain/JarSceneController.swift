@@ -121,6 +121,7 @@ final class JarSceneController {
     /// Motion history per item, for spotting bodies that wobble in place instead of coming to rest.
     @ObservationIgnored private var jitterTracks: [UUID: JitterTrack] = [:]
     @ObservationIgnored private var jitterWatchRunning = false
+    @ObservationIgnored private var sawScenePause = false
     @ObservationIgnored private let contactSounds = ContactSoundRelay()
     /// Test hook: every contact that made a sound (effect, impact speed in cm/s).
     @ObservationIgnored var onContactSound: ((SoundEffect, Float) -> Void)?
@@ -1830,6 +1831,16 @@ final class JarSceneController {
     private func sampleJitter() {
         let live = Set(items.map(\.id))
         jitterTracks = jitterTracks.filter { live.contains($0.key) }
+        // While the scene is paused (its window is hidden) nothing moves, which says nothing about settling: skip,
+        // and give every charm a fresh settle clock once it runs again, so none is ever frozen where it hung.
+        if scene.isPaused {
+            sawScenePause = true
+            return
+        }
+        if sawScenePause {
+            sawScenePause = false
+            for id in jitterTracks.keys { jitterTracks[id] = JitterTrack() }
+        }
         guard scene.physicsWorld.speed > 0, !isInspecting, !isRitualActive else { return }
         for item in items {
             // Every keepsake freezes once still, also one that spilled onto the desk (so physics, and with it the
