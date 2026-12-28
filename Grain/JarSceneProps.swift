@@ -168,6 +168,29 @@ enum JarSceneProps {
         _output.color.rgb = min(lifted, liftKnee) + headroom * (1.0 - exp(-over / headroom));
         """
 
+    /// The lift (as above), then a wood finish's grade: contrast in brightness around a mid-tone pivot (so a darker
+    /// stain keeps its grain instead of going flat), and saturation. With both at 1 it draws exactly like `bakedLiftShader`.
+    /// Unlit like every baked surface, so no finish can pick up a specular glare.
+    static let finishGradeShader = """
+        #pragma arguments
+        float liftAmount;
+        float liftKnee;
+        float gradeContrast;
+        float gradeSaturation;
+        float gradePivot;
+        #pragma body
+        float3 lifted = _output.color.rgb * liftAmount;
+        float3 over = max(lifted - liftKnee, 0.0);
+        float headroom = 1.0 - liftKnee;
+        float3 c = min(lifted, liftKnee) + headroom * (1.0 - exp(-over / headroom));
+        // Contrast on brightness alone, so the stain's hue holds while the grain deepens.
+        float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+        float scale = pow(max(luma, 1e-4) / gradePivot, gradeContrast - 1.0);
+        c *= scale;
+        luma *= scale;
+        _output.color.rgb = max(mix(float3(luma), c, gradeSaturation), 0.0);
+        """
+
     /// Makes the baked Blender meshes show their Cycles lighting as is: unlit, the bake in the diffuse slot
     /// (the constant lighting model draws it unchanged), no real-time shadow casting. They still receive the
     /// window light's deferred shadows, so the jar and items ground themselves on the desk.
@@ -272,15 +295,30 @@ enum JarSceneProps {
 
     /// One sealed jar per archived month on the shelf slots in order: a copy of the desk jar at
     /// `JarLayout.shelfScale`, its label turned toward `viewer` (a point on the xz plane), holding mini keepsakes in
-    /// its pillars' colors in proportion to how many goals of each pillar the month logged. A month in
-    /// `snapshots` (a jar sealed this session, with its real keepsakes) uses that node instead.
+    /// proportion to how many goals of each pillar the month logged. Everything comes from the month's sealed
+    /// snapshot (its charm counts and their colors, and the glass and cork it was sealed in), never from the live
+    /// goals or today's shop choice. A month in `snapshots` (a jar sealed this session, with its real keepsakes)
+    /// uses that node instead.
     static func makeMonthJars(_ months: [ArchivedMonth], on slots: [SIMD3<Float>], facing viewer: SIMD2<Float>,
                               snapshots: [String: SCNNode] = [:]) -> SCNNode {
         let group = SCNNode()
         group.name = "monthJars"
         let shape = JarLayout.active
-        let jarGeometry = jarGeometry(segments: 72)
-        jarGeometry.materials = [glassMaterial(shelf: true), glassMaterial(base: true, shelf: true)]
+        let shared = jarGeometry(segments: 72)
+        // One glass geometry per look the shelf's jars were sealed in.
+        var geometries: [String: SCNGeometry] = [:]
+        func glass(for style: String) -> SCNGeometry {
+            let (key, look): (String, GlassLook) = switch style {
+            case "jar.amber": ("amber", .amber)
+            case "jar.frosted": ("frosted", .frosted)
+            default: ("clear", .clear)  // the clear glass and the brass-rimmed cork's
+            }
+            if let made = geometries[key] { return made }
+            let geometry = shared.copy() as! SCNGeometry
+            geometry.materials = [glassMaterial(shelf: true, look: look), glassMaterial(base: true, shelf: true, look: look)]
+            geometries[key] = geometry
+            return geometry
+        }
         let cork = SCNCylinder(radius: JarLayout.corkRadius, height: JarLayout.corkHeight)
         cork.materials = [corkMaterial()]
 
@@ -301,9 +339,10 @@ enum JarSceneProps {
             body.eulerAngles.y = labelYaw(at: slot, facing: viewer)
             jar.addChildNode(body)
 
-            body.addChildNode(SCNNode(geometry: jarGeometry))
+            body.addChildNode(SCNNode(geometry: glass(for: month.jarStyle)))
             let lid = SCNNode(geometry: cork)
             lid.position = SCNVector3(0, JarLayout.sealedCorkY, 0)
+            if month.jarStyle == "jar.brassCork" { lid.addChildNode(makeBrassRim()) }
             body.addChildNode(lid)
             addMiniKeepsakes(for: month, to: body, shape: shape)
             let label = makeMonthLabel(month.label)
@@ -360,6 +399,9 @@ enum JarSceneProps {
     private static func addMiniKeepsakes(for month: ArchivedMonth, to jar: SCNNode, shape: JarShape) {
         var minis: [Pillar] = []
         for (pillar, count) in miniCounts(for: month.pillarCounts) { minis += Array(repeating: pillar, count: count) }
+        // Each pillar in the color it was sealed with.
+        var colors: [Pillar: NSColor] = [:]
+        for bead in month.beads { if let hex = bead.color { colors[bead.pillar] = color(hex: hex) } }
         var rng = SplitMix64(seed: month.id.unicodeScalars.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1.value)) &* 1099511628211 })
         minis.shuffle(using: &rng)
         let perLayer = 5
@@ -372,7 +414,7 @@ enum JarSceneProps {
             case .academic: SCNBox(width: size * 1.15, height: size * 0.45, length: size * 0.85, chamferRadius: size * 0.06)
             case .creative: SCNCylinder(radius: size * 0.48, height: size * 0.7)
             }
-            geometry.materials = [miniMaterial(for: pillar)]
+            geometry.materials = [miniMaterial(for: pillar, color: colors[pillar])]
             let mini = SCNNode(geometry: geometry)
             let angle = CGFloat(slot) / CGFloat(perLayer) * 2 * .pi + CGFloat(layer) * 0.63 + CGFloat.random(in: -0.2...0.2, using: &rng)
             let radius = min(shape.innerRadius - size * 0.62, 3.4) * CGFloat.random(in: 0.75...1, using: &rng)
@@ -387,14 +429,35 @@ enum JarSceneProps {
     /// Shelf minis are small and far away, behind glass, under a soft fill: on plain matte they read as dark grey
     /// lumps. A touch more saturation and brightness, a little lower roughness for shape, and a faint lift from
     /// their own color (well short of a glow, like the cork's) keep each pillar's color recognizable.
-    private static func miniMaterial(for pillar: Pillar) -> SCNMaterial {
-        let base = pillar.nsColor.usingColorSpace(.sRGB) ?? pillar.nsColor
+    private static func miniMaterial(for pillar: Pillar, color sealed: NSColor? = nil) -> SCNMaterial {
+        let original = sealed ?? pillar.nsColor
+        let base = original.usingColorSpace(.sRGB) ?? original
         let color = NSColor(hue: base.hueComponent, saturation: min(1, base.saturationComponent * 1.18),
                             brightness: min(1, base.brightnessComponent * 1.1), alpha: 1)
         let material = matte(color, name: "monthJar.mini.\(pillar.rawValue)", roughness: 0.7)
         material.emission.contents = color
         material.emission.intensity = 0.28
         return material
+    }
+
+    /// "#RRGGBB" as an sRGB color (nil if it isn't one).
+    static func color(hex: String) -> NSColor? {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        return srgb(value)
+    }
+
+    /// The brass rim of the Brass-Rimmed Cork, for a cork of `JarLayout.corkRadius` centered on its own origin.
+    static func makeBrassRim() -> SCNNode {
+        let tube = SCNTube(innerRadius: JarLayout.corkRadius - 0.1, outerRadius: JarLayout.corkRadius + 0.18, height: 0.8)
+        tube.radialSegmentCount = 64
+        let brass = matte(srgb(0xB08A48), name: "cork.brass", roughness: 0.5)
+        brass.metalness.contents = NSNumber(value: 0.45)  // a soft metallic sheen, still matte
+        tube.materials = [brass]
+        let rim = SCNNode(geometry: tube)
+        rim.name = "cork.brassRim"
+        rim.position = SCNVector3(0, JarLayout.corkHeight / 2 - 0.4, 0)
+        return rim
     }
 
     /// A strip of cylinder wall (centered on +z) carrying a kraft label texture.

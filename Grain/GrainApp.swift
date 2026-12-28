@@ -23,9 +23,18 @@ struct GrainApp: App {
         .defaultSize(width: 1100, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
-                CheckForUpdatesButton()
+                // Shown only once Info.plist has a real Sparkle feed and key, so a build without them has no dead item.
+                if updater.isConfigured {
+                    CheckForUpdatesButton()
+                }
                 Button("Credits…") { showsCredits = true }
             }
+            #if DEBUG
+            CommandMenu("Debug") {
+                // Debug builds only: replay the first-launch flow (goals and jar are kept).
+                Button("Reset Onboarding") { store.resetOnboarding() }
+            }
+            #endif
         }
     }
 }

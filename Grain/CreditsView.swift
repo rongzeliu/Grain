@@ -55,6 +55,12 @@ struct CreditsView: View {
         Credit(title: "Tink and Thud", detail: "by freesound_community · Contact sounds · No attribution required", url: nil),
         Credit(title: "Poof", detail: "by freesound_community · Overflow keepsake vanishing", url: nil),
         Credit(title: "Coin", detail: "by freesound_gamestudio · Coin landing", url: nil),
+        Credit(title: "Writing with Pencil", detail: "by Sarthak Raj (sarthakraj_308) · Calendar pencil strokes",
+               url: URL(string: "https://pixabay.com/sound-effects/film-special-effects-writing-with-pencil-290381/")),
+        Credit(title: "Book Foley Finger Slide 1", detail: "by floraphonic · Slide transitions",
+               url: URL(string: "https://pixabay.com/sound-effects/film-special-effects-book-foley-finger-slide-1-186130/")),
+        Credit(title: "Air Whoosh", detail: "by Advik Singh (Scratchonix) · Falling grain air",
+               url: URL(string: "https://pixabay.com/sound-effects/film-special-effects-air-whoosh-380651/")),
     ]
 
     /// Warm parchment, #F6EFE4.

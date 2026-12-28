@@ -135,6 +135,9 @@ nonisolated struct WeeklyGoal: Codable, Identifiable, Equatable {
     var todayCheck: TodayCheck?
     /// Month-log entries of the manual sessions, oldest first; − removes the last.
     var manualLogEntryIDs: [UUID] = []
+    /// The week it was created in (nil for goals saved before this was recorded). A goal in its first week never
+    /// gets the "behind" nudge: added on a Sunday, it hasn't had a week yet.
+    var createdWeekID: String?
 
     init(title: String, pillar: Pillar, targetCount: Int, scheduledDays: Set<Int> = []) {
         self.title = title
@@ -149,6 +152,7 @@ nonisolated struct WeeklyGoal: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, pillar, targetCount, scheduledDays, completedCount, manualCount, spawnedItemIDs, todayCheck, manualLogEntryIDs
+        case createdWeekID
     }
 
     init(from decoder: Decoder) throws {
@@ -164,6 +168,7 @@ nonisolated struct WeeklyGoal: Codable, Identifiable, Equatable {
         spawnedItemIDs = try c.decodeIfPresent([UUID].self, forKey: .spawnedItemIDs) ?? []
         todayCheck = try c.decodeIfPresent(TodayCheck.self, forKey: .todayCheck)
         manualLogEntryIDs = try c.decodeIfPresent([UUID].self, forKey: .manualLogEntryIDs) ?? []
+        createdWeekID = try c.decodeIfPresent(String.self, forKey: .createdWeekID)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -178,6 +183,7 @@ nonisolated struct WeeklyGoal: Codable, Identifiable, Equatable {
         try c.encode(spawnedItemIDs, forKey: .spawnedItemIDs)
         try c.encodeIfPresent(todayCheck, forKey: .todayCheck)
         try c.encode(manualLogEntryIDs, forKey: .manualLogEntryIDs)
+        try c.encodeIfPresent(createdWeekID, forKey: .createdWeekID)
     }
 }
 
@@ -189,7 +195,18 @@ nonisolated struct CompletedLogEntry: Codable, Identifiable, Equatable {
     var completedAt: Date
 }
 
-/// A sealed month: what went into that month's jar. Shown as a labelled jar on the shelf.
+/// One pillar's share of a sealed jar, frozen when it sealed: how many charms, and the color they were.
+nonisolated struct SealedBead: Codable, Equatable {
+    let pillar: Pillar
+    let count: Int
+    /// The pillar's color at sealing, as sRGB hex ("#RRGGBB"); nil (a jar sealed before colors were kept) uses the
+    /// pillar's color.
+    let color: String?
+}
+
+/// A sealed month: an immutable snapshot of that month's jar, standing labelled on the shelf. Everything the shelf
+/// and the inspector show comes from here (never from the live goals), so editing, unchecking or deleting goals
+/// afterwards leaves it exactly as it was sealed.
 nonisolated struct ArchivedMonth: Codable, Identifiable, Equatable {
     /// yyyy-MM, e.g. "2026-12".
     let id: String
@@ -197,18 +214,76 @@ nonisolated struct ArchivedMonth: Codable, Identifiable, Equatable {
     let label: String
     /// e.g. "December 2026".
     let fullTitle: String
-    var entries: [CompletedLogEntry]
+    /// What was completed, in order (the inspector's list).
+    private(set) var entries: [CompletedLogEntry]
+    /// Charms per pillar, in `Pillar.allCases` order, with their colors.
+    private(set) var beads: [SealedBead]
+    /// Tasks done in the month.
+    private(set) var total: Int
+    /// The jar and cork it was sealed in (a `ShopCategory.jar` item id).
+    private(set) var jarStyle: String
+    /// When it was sealed (nil for jars sealed before this was kept).
+    private(set) var sealedAt: Date?
 
-    init(id: String, entries: [CompletedLogEntry]) {
+    init(id: String, entries: [CompletedLogEntry], jarStyle: String = Self.defaultJarStyle, sealedAt: Date? = nil) {
         self.id = id
         let names = Self.names(for: id)
         label = names.label
         fullTitle = names.fullTitle
         self.entries = entries
+        beads = Self.beads(for: entries)
+        total = entries.count
+        self.jarStyle = jarStyle
+        self.sealedAt = sealedAt
     }
 
+    /// Sealing more into the same month (the dev shortcut's mid-month seal, then the real one): the snapshot is
+    /// taken again over everything, in the newer jar style. Nothing already sealed is lost.
+    mutating func seal(more: [CompletedLogEntry], jarStyle: String, at date: Date) {
+        entries += more
+        beads = Self.beads(for: entries)
+        total = entries.count
+        self.jarStyle = jarStyle
+        sealedAt = date
+    }
+
+    static let defaultJarStyle = "jar.clear"
+
     var pillarCounts: [Pillar: Int] {
-        entries.reduce(into: [:]) { $0[$1.pillar, default: 0] += 1 }
+        beads.reduce(into: [:]) { $0[$1.pillar, default: 0] += $1.count }
+    }
+
+    private static func beads(for entries: [CompletedLogEntry]) -> [SealedBead] {
+        let counts = entries.reduce(into: [Pillar: Int]()) { $0[$1.pillar, default: 0] += 1 }
+        return Pillar.allCases.compactMap { pillar in
+            guard let count = counts[pillar], count > 0 else { return nil }
+            return SealedBead(pillar: pillar, count: count, color: hex(pillar.nsColor))
+        }
+    }
+
+    private static func hex(_ color: NSColor) -> String? {
+        guard let c = color.usingColorSpace(.sRGB) else { return nil }
+        func byte(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, label, fullTitle, entries, beads, total, jarStyle, sealedAt
+    }
+
+    /// Jars sealed before snapshots were kept have only their entries (which nothing has changed since they
+    /// sealed, apart from takebacks that no longer happen): their snapshot is taken from those, once, on load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        let names = Self.names(for: id)
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? names.label
+        fullTitle = try c.decodeIfPresent(String.self, forKey: .fullTitle) ?? names.fullTitle
+        entries = try c.decodeIfPresent([CompletedLogEntry].self, forKey: .entries) ?? []
+        beads = try c.decodeIfPresent([SealedBead].self, forKey: .beads) ?? Self.beads(for: entries)
+        total = try c.decodeIfPresent(Int.self, forKey: .total) ?? entries.count
+        jarStyle = try c.decodeIfPresent(String.self, forKey: .jarStyle) ?? Self.defaultJarStyle
+        sealedAt = try c.decodeIfPresent(Date.self, forKey: .sealedAt)
     }
 
     /// "DEC" and "December 2026" for "2026-12", in the user's language.
@@ -313,13 +388,15 @@ nonisolated struct GrainState: Codable {
     var unlockedShopItemIDs: [String] = []
     /// The item in use on each shop shelf; a missing category uses its free default.
     var equippedShopItems: [ShopCategory: String] = [:]
+    /// The month (yyyy-MM) whose weekly goals were last kept or edited at its start (nil: never asked yet).
+    var goalsReviewedMonthID: String?
 
     init(daily: [DailyGoal] = [], weekly: [WeeklyGoal] = [], jarItems: [SavedJarItem] = [],
          lastActiveDate: String? = nil, weekID: String? = nil, activeMonthID: String? = nil,
          activeMonthEntries: [CompletedLogEntry] = [], archivedMonths: [ArchivedMonth] = [],
          coins: Int = 0, dailyPayouts: [String: DailyPayout] = [:], sealedMonthsPaid: [String] = [],
          paidWeeklyQuests: [String] = [], unlockedShopItemIDs: [String] = [],
-         equippedShopItems: [ShopCategory: String] = [:]) {
+         equippedShopItems: [ShopCategory: String] = [:], goalsReviewedMonthID: String? = nil) {
         self.daily = daily
         self.weekly = weekly
         self.jarItems = jarItems
@@ -334,12 +411,13 @@ nonisolated struct GrainState: Codable {
         self.paidWeeklyQuests = paidWeeklyQuests
         self.unlockedShopItemIDs = unlockedShopItemIDs
         self.equippedShopItems = equippedShopItems
+        self.goalsReviewedMonthID = goalsReviewedMonthID
     }
 
     private enum CodingKeys: String, CodingKey {
         case version, daily, weekly, jarItems, lastActiveDate, weekID, activeMonthID, activeMonthEntries, archivedMonths
         case coins, dailyPayouts, sealedMonthsPaid, paidWeeklyQuests
-        case unlockedShopItemIDs, equippedShopItems
+        case unlockedShopItemIDs, equippedShopItems, goalsReviewedMonthID
     }
 
     init(from decoder: Decoder) throws {
@@ -363,6 +441,7 @@ nonisolated struct GrainState: Codable {
         equippedShopItems = Dictionary(uniqueKeysWithValues: equipped.compactMap { key, value in
             ShopCategory(rawValue: key).map { ($0, value) }
         })
+        goalsReviewedMonthID = try c.decodeIfPresent(String.self, forKey: .goalsReviewedMonthID)
         migrateRepeatingDailyGoals(try c.decodeIfPresent([LegacySchedule].self, forKey: .daily) ?? [])
     }
 
@@ -476,6 +555,8 @@ final class GoalStore {
     private(set) var unlockedShopItemIDs: Set<String>
     /// The item in use on each shop shelf (always filled; see `equippedItem(in:)`).
     private(set) var equippedShopItems: [ShopCategory: String]
+    /// The month whose weekly goals were kept or edited at its start; see `needsGoalReview`.
+    private(set) var goalsReviewedMonthID: String
     /// Keepsakes the last delete took out of the jar, so undoing it can drop them again.
     @ObservationIgnored private var lastDeletedKeepsakes: [ReleasedKeepsake] = []
     static let overflowCoinsPerDay = 3
@@ -495,6 +576,8 @@ final class GoalStore {
         case overflow(item: JarItem)
         case weeklyQuest(goalID: UUID)
         case seal(monthID: String)
+        /// The one-time welcome gift at the end of onboarding.
+        case starterGift
     }
 
     /// A completion that found the jar full: the keepsake that would have dropped, and its coin if it earned one.
@@ -518,17 +601,33 @@ final class GoalStore {
     static let undoWindow: Duration = .seconds(5)
 
     @ObservationIgnored private let fileURL: URL?
+    @ObservationIgnored private let onboardingDefaults: UserDefaults?
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private let logger = Logger(subsystem: "Grain", category: "GoalStore")
 
     /// `fileURL: nil` keeps everything in memory (previews and tests); `now` is injectable for tests.
+    /// `onboardingDefaults` stores whether the first-launch flow was completed: by default the standard defaults
+    /// for a saved store, and none for an in-memory one (which then never shows it); tests may pass their own.
     init(jar: JarSceneController = JarSceneController(), fileURL: URL? = GoalStore.defaultFileURL,
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init, onboardingDefaults: UserDefaults? = nil) {
         self.jar = jar
         self.fileURL = fileURL
         self.now = now
         let state = Self.load(from: fileURL, logger: logger)
+        let defaults = onboardingDefaults ?? (fileURL == nil ? nil : .standard)
+        self.onboardingDefaults = defaults
+        // Anyone who already has goals or history is a returning user: straight to their desk, never the flow.
+        let isReturning = !state.daily.isEmpty || !state.weekly.isEmpty || !state.archivedMonths.isEmpty
+            || !state.activeMonthEntries.isEmpty || state.coins > 0
+        if let defaults {
+            // A requested replay (Debug › Reset Onboarding) wins over the returning-user rule until it's finished.
+            let replaying = defaults.bool(forKey: Self.onboardingReplayKey)
+            if isReturning, !replaying, !defaults.bool(forKey: Self.onboardingKey) { defaults.set(true, forKey: Self.onboardingKey) }
+            hasCompletedOnboarding = defaults.bool(forKey: Self.onboardingKey)
+        } else {
+            hasCompletedOnboarding = true
+        }
         let current = CalendarDay(now())
         daily = state.daily
         weekly = state.weekly
@@ -542,6 +641,8 @@ final class GoalStore {
         paidWeeklyQuests = state.paidWeeklyQuests
         unlockedShopItemIDs = Set(state.unlockedShopItemIDs.filter { ShopCatalog.item($0) != nil })
         equippedShopItems = Self.validEquipment(state.equippedShopItems, unlocked: Set(state.unlockedShopItemIDs))
+        // Never asked before (a new user, or a save from before the prompt): nothing to review until next month.
+        goalsReviewedMonthID = state.goalsReviewedMonthID ?? (state.activeMonthID ?? current.monthID)
         jar.showArchivedMonths(state.archivedMonths)
         jar.restoreSavedItems(state.jarItems)
         jar.onContentsChanged = { [weak self] in self?.save() }
@@ -559,6 +660,69 @@ final class GoalStore {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.rolloverIfNeeded() }
             })
+    }
+
+    // MARK: - Onboarding
+
+    static let onboardingKey = "hasCompletedOnboarding"
+    static let onboardingReplayKey = "onboardingReplayRequested"
+    static let starterCoinsKey = "hasClaimedStarterCoins"
+    /// The welcome gift: enough for any one item in the shop.
+    static let starterCoins = 15
+
+    /// False only for a brand-new user (no goals, no history) until the first-launch flow is finished or skipped.
+    private(set) var hasCompletedOnboarding: Bool
+
+    /// One goal chosen in the first-launch flow.
+    struct StarterGoal: Identifiable, Equatable {
+        var id = UUID()
+        var title: String
+        var pillar: Pillar
+        var target: Int
+        var isSelected = true
+    }
+
+    /// Recurring weekly starters, one small concrete goal per pillar, each "any day" (it shows in Today until the
+    /// week's target is met, and resets every week like every weekly goal).
+    static let starterTemplates: [StarterGoal] = [
+        StarterGoal(title: "Run 20 min", pillar: .fitness, target: 3),
+        StarterGoal(title: "Review 1 math unit", pillar: .academic, target: 4),
+        StarterGoal(title: "Ship 1 feature", pillar: .projects, target: 2),
+        StarterGoal(title: "Practice 15 mins of piano", pillar: .creative, target: 3),
+    ]
+
+    /// Adds the chosen starters (selected, with a title) as recurring weekly goals, in order.
+    func addStarterGoals(_ goals: [StarterGoal]) {
+        for goal in goals where goal.isSelected {
+            addWeekly(title: goal.title, pillar: goal.pillar, target: goal.target)
+        }
+    }
+
+    /// Whether the welcome gift was already given (kept in defaults, so replaying onboarding can't farm coins).
+    var hasClaimedStarterCoins: Bool { onboardingDefaults?.bool(forKey: Self.starterCoinsKey) ?? true }
+
+    /// Gives the welcome coins once per install; false if they were already claimed (or the store has no defaults).
+    @discardableResult
+    func claimStarterCoins() -> Bool {
+        guard let onboardingDefaults, !onboardingDefaults.bool(forKey: Self.starterCoinsKey) else { return false }
+        onboardingDefaults.set(true, forKey: Self.starterCoinsKey)
+        award(Self.starterCoins, from: .starterGift)
+        save()
+        return true
+    }
+
+    func completeOnboarding() {
+        hasCompletedOnboarding = true
+        onboardingDefaults?.set(true, forKey: Self.onboardingKey)
+        onboardingDefaults?.removeObject(forKey: Self.onboardingReplayKey)
+    }
+
+    /// Debug: shows the first-launch flow again (goals and jar are left as they are), also after a relaunch until
+    /// it's finished or skipped.
+    func resetOnboarding() {
+        hasCompletedOnboarding = false
+        onboardingDefaults?.set(false, forKey: Self.onboardingKey)
+        onboardingDefaults?.set(true, forKey: Self.onboardingReplayKey)
     }
 
     /// Weekly goals surfaced in Today as checkable rows (shown above the one-off tasks), see `isInToday(_:)`.
@@ -579,6 +743,7 @@ final class GoalStore {
     /// A quiet warning once the week's remaining days only just cover (or no longer cover) the sessions still to go,
     /// e.g. "2 left · 2 days left" or "1 left · Last day". Nil while there's room.
     func runwayNudge(for goal: WeeklyGoal) -> String? {
+        if goal.createdWeekID == today.weekID { return nil }  // its first week: a late start isn't falling behind
         let sessionsLeft = max(0, goal.targetCount - goal.completedCount)
         let days = daysLeftInWeek
         guard sessionsLeft > 0, days <= sessionsLeft else { return nil }
@@ -656,10 +821,12 @@ final class GoalStore {
     @discardableResult
     func commitSeal() -> ArchivedMonth {
         let id = activeMonthID
+        // The jar is frozen as it is now, in the jar and cork it's wearing.
+        let style = equippedItem(in: .jar).id
         if let index = archivedMonths.firstIndex(where: { $0.id == id }) {
-            archivedMonths[index].entries += activeMonthEntries
+            archivedMonths[index].seal(more: activeMonthEntries, jarStyle: style, at: now())
         } else {
-            archivedMonths.append(ArchivedMonth(id: id, entries: activeMonthEntries))
+            archivedMonths.append(ArchivedMonth(id: id, entries: activeMonthEntries, jarStyle: style, sealedAt: now()))
             archivedMonths.sort { $0.id < $1.id }
         }
         let sealed = archivedMonths.first { $0.id == id }!
@@ -693,9 +860,13 @@ final class GoalStore {
     }
 
     /// Logs a completion for the month and returns its id (kept on the goal, so an uncheck or − can remove it).
-    /// If the previous month is still waiting to be sealed, it's sealed first so months never mix.
+    /// If the previous month is still waiting to be sealed, it's sealed first so months never mix: its charms go
+    /// to the shelf with it, and this completion drops into a fresh, empty jar.
     private func recordCompletion(title: String, pillar: Pillar) -> UUID {
-        if needsMonthSeal { sealActiveMonth() }
+        if needsMonthSeal {
+            sealActiveMonth()
+            jar.clear()
+        }
         let current = CalendarDay(now()).monthID
         if activeMonthID != current { activeMonthID = current }  // empty month: nothing to keep
         let entry = CompletedLogEntry(title: title, pillar: pillar, completedAt: now())
@@ -703,19 +874,26 @@ final class GoalStore {
         return entry.id
     }
 
-    /// Takes a completion back out, wherever it's filed (a session logged late last month may already be sealed).
+    /// Takes a completion back out of the active month. One already sealed stays in its jar: a sealed month is
+    /// history, and unchecking, − or deleting a goal afterwards only changes this week's count.
     private func removeCompletion(_ id: UUID?) {
-        guard let id else { return }
-        if let index = activeMonthEntries.firstIndex(where: { $0.id == id }) {
-            activeMonthEntries.remove(at: index)
-            return
-        }
-        for m in archivedMonths.indices {
-            if let index = archivedMonths[m].entries.firstIndex(where: { $0.id == id }) {
-                archivedMonths[m].entries.remove(at: index)
-                return
-            }
-        }
+        guard let id, let index = activeMonthEntries.firstIndex(where: { $0.id == id }) else { return }
+        activeMonthEntries.remove(at: index)
+    }
+
+    // MARK: - New month
+
+    /// A new month has begun (the last one sealed, or it was empty) and the weekly goals haven't been looked at
+    /// for it yet: the desk offers to keep or edit them. Never blocks anything, and never touches the shelf.
+    var needsGoalReview: Bool {
+        hasCompletedOnboarding && !weekly.isEmpty && !needsMonthSeal && goalsReviewedMonthID != activeMonthID
+    }
+
+    /// The weekly goals were kept as they are, or opened to edit, for the active month.
+    func markGoalsReviewed() {
+        guard goalsReviewedMonthID != activeMonthID else { return }
+        goalsReviewedMonthID = activeMonthID
+        save()
     }
 
     // MARK: - Keepsakes and coins
@@ -977,8 +1155,23 @@ final class GoalStore {
         rolloverIfNeeded()
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
-        weekly.append(WeeklyGoal(title: title, pillar: pillar, targetCount: target.clamped(to: Self.targetRange),
-                                 scheduledDays: scheduledDays.intersection(Weekdays.all)))
+        var goal = WeeklyGoal(title: title, pillar: pillar, targetCount: target.clamped(to: Self.targetRange),
+                              scheduledDays: scheduledDays.intersection(Weekdays.all))
+        goal.createdWeekID = today.weekID
+        weekly.append(goal)
+        save()
+    }
+
+    /// Changes a weekly goal's target. What's already done this week stays done, and every charm it dropped stays
+    /// in the jar: lowered below the count, it simply reads as over target (4/3). The edit itself pays nothing,
+    /// and this week's target bonus is spent (paid or not), so the new target earns its bonus from next week.
+    func setTarget(_ id: WeeklyGoal.ID, to target: Int) {
+        rolloverIfNeeded()
+        let target = target.clamped(to: Self.targetRange)
+        guard let index = weekly.firstIndex(where: { $0.id == id }), weekly[index].targetCount != target else { return }
+        weekly[index].targetCount = target
+        let key = "\(today.weekID)|\(id.uuidString)"
+        if !paidWeeklyQuests.contains(key) { paidWeeklyQuests.append(key) }
         save()
     }
 
@@ -1115,7 +1308,7 @@ final class GoalStore {
                                activeMonthEntries: activeMonthEntries, archivedMonths: archivedMonths,
                                coins: coins, dailyPayouts: dailyPayouts, sealedMonthsPaid: sealedMonthsPaid,
                                paidWeeklyQuests: paidWeeklyQuests, unlockedShopItemIDs: unlockedShopItemIDs.sorted(),
-                               equippedShopItems: equippedShopItems)
+                               equippedShopItems: equippedShopItems, goalsReviewedMonthID: goalsReviewedMonthID)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()

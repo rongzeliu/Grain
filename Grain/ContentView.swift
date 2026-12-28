@@ -14,7 +14,19 @@ struct ContentView: View {
     @State private var ritual = SealRitual()
     @State private var coinFlights = CoinFlights()
     @State private var showsShop = false
+    /// The goals sidebar hidden: focus mode, a closer, calmer desk.
+    @AppStorage("sidebar.collapsed") private var sidebarCollapsed = false
+    @AppStorage("sidebar.tab") private var sidebarTab: SidebarTab = .today
+    /// In focus mode, the pointer has been still for a while: the remaining controls fade away.
+    @State private var pointerIdle = false
+    @State private var idleTimer: Task<Void, Never>?
     private var jar: JarSceneController { store.jar }
+
+    /// Focus mode on the desk with nothing going on: the corner controls step out of the way until the pointer moves.
+    private var chromeResting: Bool {
+        sidebarCollapsed && pointerIdle && jar.currentView == .desk && store.hasCompletedOnboarding
+            && !ritual.isActive && selectedMonth == nil && !showsShop && !jar.isInspecting
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -24,8 +36,10 @@ struct ContentView: View {
 
             Group {
                 ViewToggle(jar: jar)
+                    .spotlightAnchor(.viewToggle)
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .opacity(chromeResting ? 0 : 1)
 
                 // Behind the sidebar, clipped at its right edge: the drawer slides out from under that edge.
                 ShopDrawerLayer(store: store, isOpen: $showsShop)
@@ -34,9 +48,11 @@ struct ContentView: View {
                     .padding(.bottom, 84)
 
                 GoalsSidebarView(store: store, showsShop: $showsShop)
+                    .spotlightAnchor(.sidebar)
                     .padding(14)
                     .padding(.bottom, 84)  // stays clear of the jar counter
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .opacity(chromeResting ? 0 : 1)  // (only the small show-goals button is left in focus mode)
             }
             .hudHidden(ritual.isActive)
 
@@ -54,8 +70,22 @@ struct ContentView: View {
                     .id(month.id)
             }
 
+            if store.needsGoalReview, jar.currentView == .desk, !ritual.isActive {
+                NewMonthCard(monthName: store.activeMonthName,
+                             onKeep: { store.markGoalsReviewed() },
+                             onEdit: {
+                                 sidebarCollapsed = false
+                                 sidebarTab = .week
+                                 store.markGoalsReviewed()
+                             })
+                    .padding(.bottom, 92)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
             HStack(spacing: 10) {
                 JarCounter(count: store.activeMonthEntries.count, pulse: store.completionPulse)
+                    .spotlightAnchor(.jarCounter)
+                    .opacity(chromeResting ? 0 : 1)
                 if store.needsMonthSeal {
                     SealButton(monthName: store.activeMonthName) { ritual.start(store: store) }
                         .transition(.opacity.combined(with: .move(edge: .leading)))
@@ -71,10 +101,26 @@ struct ContentView: View {
 
             CoinFlightLayer(flights: coinFlights, jar: jar)
         }
+        // First launch only (no goals, no history): the parchment cutscene, then the spotlight tour, which finds the
+        // sidebar, view toggle, coin counter and jar counter through their spotlight anchors (so it follows resizes).
+        .overlayPreferenceValue(SpotlightAnchorKey.self) { anchors in
+            if !store.hasCompletedOnboarding, !ritual.isActive {
+                GeometryReader { proxy in
+                    OnboardingView(store: store, targets: anchors.mapValues { proxy[$0] },
+                                   onOpenShop: { showsShop = true })
+                }
+                .transition(.opacity)
+            }
+        }
         .environment(coinFlights)
+        // Any pointer movement brings the controls back; in focus mode they rest again after a few still seconds.
+        .onContinuousHover { _ in noteActivity() }
+        .animation(.easeInOut(duration: 0.8), value: chromeResting)
         .animation(.snappy(duration: 0.28), value: jar.selectedMonthID)
+        .animation(.easeInOut(duration: 0.45), value: store.hasCompletedOnboarding)
         .animation(.easeInOut(duration: 0.4), value: ritual.isActive)
         .animation(.snappy(duration: 0.3), value: store.needsMonthSeal)
+        .animation(.easeOut(duration: 0.35), value: store.needsGoalReview)
         .background {
             if jar.selectedMonthID != nil {
                 Button("") { jar.selectMonth(nil) }
@@ -91,6 +137,14 @@ struct ContentView: View {
         }
         .frame(minWidth: 760, minHeight: 560)
         .task { jar.preloadModels() }
+        .onAppear {
+            jar.setDeskFocus(sidebarCollapsed, animated: false)
+            noteActivity()
+        }
+        .onChange(of: sidebarCollapsed) { _, collapsed in
+            jar.setDeskFocus(collapsed)
+            noteActivity()
+        }
         .onAppear(perform: wireOverflowCoins)
         .onAppear { applyShopAppearance(animated: false) }
         .onChange(of: store.equippedShopItems) { applyShopAppearance(animated: true) }
@@ -98,6 +152,17 @@ struct ContentView: View {
         // The shop and a month card opened on the left would share the space beside the sidebar: the newer one wins.
         .onChange(of: selectedMonth?.id) { _, id in if id != nil, jar.selectedMonthIsOnRight { showsShop = false } }
         .onChange(of: showsShop) { _, open in if open, selectedMonth != nil, jar.selectedMonthIsOnRight { jar.selectMonth(nil) } }
+    }
+
+    /// The pointer moved: controls show, and (in focus mode) rest again after a few seconds of stillness.
+    private func noteActivity() {
+        if pointerIdle { pointerIdle = false }
+        idleTimer?.cancel()
+        guard sidebarCollapsed else { return }
+        idleTimer = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            pointerIdle = true
+        }
     }
 
     /// A completion with the jar full: the keepsake that would have dropped pops up over the jar and poofs, and if
@@ -160,6 +225,72 @@ private struct SealButton: View {
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovering)
         .help("Seal \(monthName)'s jar and put it on the shelf")
+    }
+}
+
+/// A new month on the desk: keep the weekly goals as they are, or open the Week tab to change them. Small and
+/// above the jar counter, so nothing waits on it; the shelf's sealed jars are never touched by either choice.
+private struct NewMonthCard: View {
+    let monthName: String
+    let onKeep: () -> Void
+    let onEdit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("A fresh jar for \(monthName)")
+                    .font(.system(size: 14, weight: .regular, design: .serif))
+                    .foregroundStyle(GrainUI.ink.opacity(0.88))
+                Text("Keep your weekly goals, or change them for the month?")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(GrainUI.ink.opacity(0.55))
+            }
+            HStack(spacing: 8) {
+                CardButton(title: "Edit goals", prominent: false, action: onEdit)
+                CardButton(title: "Keep", prominent: true, action: onKeep)
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 12)
+        .padding(.vertical, 12)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+            shape.fill(.ultraThinMaterial)
+                .overlay { shape.fill(GrainUI.cream.opacity(0.72)) }
+                .overlay { shape.strokeBorder(GrainUI.ink.opacity(0.10), lineWidth: 0.5) }
+                .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+        }
+        .environment(\.colorScheme, .light)
+        .accessibilityElement(children: .contain)
+    }
+
+    private struct CardButton: View {
+        let title: String
+        let prominent: Bool
+        let action: () -> Void
+        @State private var isHovering = false
+
+        var body: some View {
+            Button(action: action) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(prominent ? GrainUI.cream : GrainUI.ink.opacity(isHovering ? 0.85 : 0.65))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background {
+                        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        if prominent {
+                            shape.fill(GrainUI.forest.opacity(isHovering ? 1 : 0.9))
+                        } else {
+                            shape.fill(GrainUI.ink.opacity(isHovering ? 0.07 : 0.04))
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { isHovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: isHovering)
+        }
     }
 }
 

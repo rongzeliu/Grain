@@ -69,6 +69,7 @@ struct GoalsSidebarView: View {
                 TabSwitch(tab: $tab)
                 Spacer()
                 CoinCounter(coins: store.coins, event: store.coinEvent, isShopOpen: showsShop) { showsShop.toggle() }
+                    .spotlightAnchor(.coins)  // the onboarding tour's coins stop
                 Text(summary)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .monospacedDigit()
@@ -470,6 +471,16 @@ private struct WeeklyRow: View {
         .animation(.easeOut(duration: 0.12), value: isHovering)
         .animation(.snappy(duration: 0.2), value: goal.completedCount)
         .contextMenu {
+            // A new target counts from now: what's done this week stays done (4/3 reads as over target), its
+            // charms stay in the jar, and the change itself earns nothing.
+            Menu("Times per Week") {
+                ForEach(Array(GoalStore.targetRange), id: \.self) { count in
+                    Toggle("\(count)× a week", isOn: Binding(
+                        get: { goal.targetCount == count },
+                        set: { _ in store.setTarget(goal.id, to: count) }))
+                }
+            }
+            Divider()
             Button("Delete Goal", role: .destructive) { store.deleteWeekly(goal.id) }
         }
     }

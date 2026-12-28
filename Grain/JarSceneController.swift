@@ -18,19 +18,20 @@ enum CameraView: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 
-    /// Desk: the whole diorama, looking 4° down from 85 cm back: the full double-casement window with wall above
-    /// it, both shelves and the right-hand corner, and the desk's front edge along the bottom (no dark gap under
-    /// the desk). Slightly right of the jar so the jar sits clear of the goals sidebar.
+    /// Desk: the jar as the centerpiece, straight ahead (horizontally centered) from 80 cm back on a slightly long
+    /// lens, looking about 10° down: the window and both shelves around it, the cork beside it, and the jar's foot
+    /// clear of the counter under it even at the smallest window (760 x 560). The camera stays over the desk, so
+    /// there's no dark gap under its front edge.
     var position: SIMD3<Float> {
         switch self {
-        case .desk: SIMD3(4, 35, 85)
+        case .desk: SIMD3(0, 37, 80)
         case .shelf: SIMD3(5, 36, 48)
         }
     }
 
     var target: SIMD3<Float> {
         switch self {
-        case .desk: SIMD3(4, 28.36, -10)  // 95 cm ahead, tan(4°) × 95 = 6.64 cm down
+        case .desk: SIMD3(0, 20, -10)
         case .shelf: SIMD3(48, 36, -12)
         }
     }
@@ -38,10 +39,14 @@ enum CameraView: String, CaseIterable, Identifiable {
     /// Vertical field of view in degrees.
     var fieldOfView: CGFloat {
         switch self {
-        case .desk: 50
+        case .desk: 44
         case .shelf: 52
         }
     }
+
+    /// Focus mode's Desk framing (the goals sidebar hidden): closer in on the centered jar, so Grain reads as a calm
+    /// companion left open on a desk or a second screen. The jar's foot still clears the counter.
+    static let deskFocus = (position: SIMD3<Float>(0, 38, 78), target: SIMD3<Float>(0, 15, -10), fieldOfView: CGFloat(37))
 }
 
 /// Owns the SceneKit world: the room and desk baked in Blender (room_shell.usdz, desk.usdz), a glass jar with
@@ -261,18 +266,31 @@ final class JarSceneController {
 
     /// Baked surfaces keep their Cycles lighting and oak grain; a multiply tint turns the wood darker or redder.
     /// The coaster takes the same tint more gently, so the set reads as one. Felt adds a mat over the oak.
+    /// A stain alone only darkens the oak evenly, which flattens it; each finish also grades the wood (see
+    /// `JarSceneProps.finishGradeShader`): Dark Walnut deeper and cooler with its grain drawn up by contrast,
+    /// Matte Cedar a warm red-brown held back from orange. Oak is drawn exactly as baked.
     private func applyDeskFinish(_ id: String) {
-        let tint: (r: CGFloat, g: CGFloat, b: CGFloat) = switch id {
-        case "desk.darkWalnut": (0.50, 0.38, 0.32)
-        case "desk.matteCedar": (0.84, 0.64, 0.54)
-        default: (1, 1, 1)
+        let finish: (tint: (r: CGFloat, g: CGFloat, b: CGFloat), contrast: Double, saturation: Double) = switch id {
+        case "desk.darkWalnut": ((0.56, 0.42, 0.35), 1.3, 0.92)
+        case "desk.matteCedar": ((0.86, 0.63, 0.50), 1.15, 0.88)
+        default: ((1, 1, 1), 1, 1)
         }
+        let tint = finish.tint
         let base = JarSceneProps.bakedTint.usingColorSpace(.sRGB) ?? JarSceneProps.bakedTint
         for (name, strength) in [("Desk", CGFloat(1)), ("Coaster", CGFloat(0.65))] {
             guard let material = JarSceneProps.meshNode(named: name, in: scene.rootNode)?.geometry?.firstMaterial else { continue }
             func mix(_ c: CGFloat) -> CGFloat { 1 + (c - 1) * strength }
             material.multiply.contents = NSColor(srgbRed: base.redComponent * mix(tint.r), green: base.greenComponent * mix(tint.g),
                                                  blue: base.blueComponent * mix(tint.b), alpha: 1)
+            if material.shaderModifiers?[.fragment] != JarSceneProps.finishGradeShader {
+                material.shaderModifiers = [.fragment: JarSceneProps.finishGradeShader]
+                material.setValue(NSNumber(value: JarSceneProps.bakedLift), forKey: "liftAmount")
+                material.setValue(NSNumber(value: JarSceneProps.bakedLiftKnee), forKey: "liftKnee")
+                material.setValue(NSNumber(value: 0.18), forKey: "gradePivot")
+            }
+            // The coaster takes the grade as gently as the stain.
+            material.setValue(NSNumber(value: 1 + (finish.contrast - 1) * Double(strength)), forKey: "gradeContrast")
+            material.setValue(NSNumber(value: 1 + (finish.saturation - 1) * Double(strength)), forKey: "gradeSaturation")
         }
         let showsFelt = id == "desk.forestFelt"
         if showsFelt, feltMat == nil { feltMat = makeFeltMat() }
@@ -416,14 +434,7 @@ final class JarSceneController {
         let existing = corkLidNode.childNode(withName: rimName, recursively: false)
         if id == "jar.brassCork" {
             guard existing == nil else { return }
-            let tube = SCNTube(innerRadius: JarLayout.corkRadius - 0.1, outerRadius: JarLayout.corkRadius + 0.18, height: 0.8)
-            tube.radialSegmentCount = 64
-            let brass = JarSceneProps.matte(JarSceneProps.srgb(0xB08A48), name: "cork.brass", roughness: 0.5)
-            brass.metalness.contents = NSNumber(value: 0.45)  // a soft metallic sheen, still matte
-            tube.materials = [brass]
-            let rim = SCNNode(geometry: tube)
-            rim.name = rimName
-            rim.position = SCNVector3(0, JarLayout.corkHeight / 2 - 0.4, 0)
+            let rim = JarSceneProps.makeBrassRim()
             rim.opacity = 0
             corkLidNode.addChildNode(rim)
             rim.opacity = 1
@@ -809,18 +820,74 @@ final class JarSceneController {
 
     // MARK: - Camera views
 
+    /// Focus mode (the goals sidebar hidden): the Desk view moves in closer on the jar.
+    private(set) var isDeskFocused = false
+
+    /// Where the Desk view's camera stands right now: the regular framing, or focus mode's closer one.
+    private var deskPose: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat) {
+        isDeskFocused ? CameraView.deskFocus
+                      : (CameraView.desk.position, CameraView.desk.target, CameraView.desk.fieldOfView)
+    }
+
     func setView(_ view: CameraView) {
         guard view != currentView, !isRitualActive else { return }
         if isInspecting { endInspecting() }
         if view != .shelf { selectMonth(nil) }
         currentView = view
-        keepRendering(for: 0.6)
+        let pose = view == .desk ? deskPose : (view.position, view.target, view.fieldOfView)
+        moveCamera(to: pose, duration: 0.6)
+    }
+
+    /// Turns focus mode on or off; on the desk, the camera eases between the two framings. (Elsewhere, or during
+    /// the seal ritual, the next return to the desk uses the new framing.)
+    func setDeskFocus(_ focused: Bool, animated: Bool = true) {
+        guard focused != isDeskFocused else { return }
+        isDeskFocused = focused
+        guard currentView == .desk, !isRitualActive else { return }
+        // From wherever the camera is now (a glide toggled back mid-way turns around smoothly), looking at the point
+        // straight ahead at the same distance as the framings' targets.
+        let eye = cameraNode.simdPosition
+        let ahead = cameraNode.simdWorldFront * simd_distance(deskPose.position, deskPose.target)
+        let from = (eye, eye + ahead, cameraNode.camera?.fieldOfView ?? deskPose.fieldOfView)
+        glideDeskCamera(from: from, to: deskPose, duration: animated ? 0.8 : 0)
+    }
+
+    private static let deskGlideKey = "camera.deskGlide"
+
+    /// Between the two Desk framings, frame by frame: the eye, the point it looks at and the lens all move together
+    /// along straight lines (ease in-out), so the jar grows or shrinks in place, its foot steady, instead of dipping
+    /// toward the counter as an independently eased turn and lens change would make it.
+    private func glideDeskCamera(from start: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat),
+                                 to end: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat),
+                                 duration: TimeInterval) {
+        cameraNode.removeAction(forKey: Self.deskGlideKey)
+        guard duration > 0 else {
+            moveCamera(to: end, duration: 0)
+            return
+        }
+        keepRendering(for: duration + 0.1)
+        let glide = SCNAction.customAction(duration: duration) { node, elapsed in
+            let t = Float(min(max(elapsed / CGFloat(duration), 0), 1))
+            let eased = t * t * (3 - 2 * t)
+            let position = simd_mix(start.position, end.position, SIMD3(repeating: eased))
+            let target = simd_mix(start.target, end.target, SIMD3(repeating: eased))
+            node.simdPosition = position
+            node.simdOrientation = Self.lookOrientation(from: position, to: target)
+            node.camera?.fieldOfView = start.fieldOfView + (end.fieldOfView - start.fieldOfView) * CGFloat(eased)
+        }
+        cameraNode.runAction(glide, forKey: Self.deskGlideKey)
+    }
+
+    private func moveCamera(to pose: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat),
+                            duration: TimeInterval) {
+        cameraNode.removeAction(forKey: Self.deskGlideKey)
+        keepRendering(for: duration)
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.6
+        SCNTransaction.animationDuration = duration
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        cameraNode.simdPosition = view.position
-        cameraNode.simdOrientation = Self.lookOrientation(from: view.position, to: view.target)
-        cameraNode.camera?.fieldOfView = view.fieldOfView  // the lens change rides the same eased move
+        cameraNode.simdPosition = pose.position
+        cameraNode.simdOrientation = Self.lookOrientation(from: pose.position, to: pose.target)
+        cameraNode.camera?.fieldOfView = pose.fieldOfView  // the lens change rides the same eased move
         SCNTransaction.commit()
     }
 
@@ -875,11 +942,30 @@ final class JarSceneController {
     }
 
     /// A click in Shelf view: picks the jar under the pointer, or clears the pick when it lands elsewhere.
+    /// On the desk, a click on the jar plays the soft pop a task's keepsake makes as it drops in.
     func handleShelfClick(at point: CGPoint, in size: CGSize) {
+        if currentView == .desk {
+            handleDeskJarTap(at: point, in: size)
+            return
+        }
         guard currentView == .shelf, !isRitualActive else { return }
         let id = monthID(at: point, in: size)
         if id != nil { selectedMonthIsOnRight = point.x > size.width / 2 }
         selectMonth(id)
+    }
+
+    /// When the last tap on the desk jar played its tink: taps closer together than this stay quiet, so a burst of
+    /// clicks never stacks into a clatter.
+    private var lastJarTapSound: Date = .distantPast
+
+    /// A tap on the desk jar (a click, not a drag: dragging picks it up): a light glass tink, like a fingernail on
+    /// the jar. Only a sound; it never interrupts a drop, a hold or the ritual.
+    private func handleDeskJarTap(at point: CGPoint, in size: CGSize) {
+        guard !isRitualActive, !isInspecting, jarScreenRect(in: size)?.contains(point) == true else { return }
+        let now = Date.now
+        guard now.timeIntervalSince(lastJarTapSound) > 0.12 else { return }
+        lastJarTapSound = now
+        SoundManager.shared.play(.tink, volume: 0.4, pitchVariation: 0.04)
     }
 
     /// Lifts the chosen jar a little (and settles the previous one back); nil clears the selection.
@@ -965,6 +1051,7 @@ final class JarSceneController {
     func beginSealRitual() -> Bool {
         guard !isRitualActive, !isInspecting else { return false }
         isRitualActive = true
+        cameraNode.removeAction(forKey: Self.deskGlideKey)
         keepRendering()
         selectMonth(nil)
         currentView = .desk
@@ -1499,7 +1586,7 @@ final class JarSceneController {
         }
 
         cameraNode.removeAllAnimations()
-        let desk = CameraView.desk
+        let desk = deskPose  // back to whichever Desk framing is current (focus mode's, if the sidebar is hidden)
         SCNTransaction.begin()
         SCNTransaction.animationDuration = Self.returnDuration
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

@@ -271,6 +271,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Grain-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Grain Debug";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Robin Liu";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -278,7 +279,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = robinliu.Grain;
+				PRODUCT_BUNDLE_IDENTIFIER = robinliu.Grain.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

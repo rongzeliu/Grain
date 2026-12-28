@@ -19,6 +19,14 @@ enum SoundEffect: String, CaseIterable {
     case coin
     /// An overflow keepsake vanishing in a puff of smoke.
     case poof
+    /// Three takes of a pencil stroke, played in rotation (see `playPencil(pace:)`).
+    case pencil1, pencil2, pencil3
+    /// A soft page-slide between the onboarding's slides (see `playTransition`).
+    case slideWhoosh
+    /// A short rush of air as the falling grain reaches speed (see `playAir`).
+    case grainAir
+
+    static let pencils: [SoundEffect] = [.pencil1, .pencil2, .pencil3]
 
     /// Bundle file name (without extension).
     var fileName: String {
@@ -27,6 +35,8 @@ enum SoundEffect: String, CaseIterable {
         case .lidSeal: "thwop"
         case .sealSuccess: "chime"
         case .stickerSlap: "sticker"
+        case .slideWhoosh: "transition"
+        case .grainAir: "airwoosh"
         default: rawValue
         }
     }
@@ -50,7 +60,10 @@ final class SoundManager {
     /// route change never invalidates the buffers.
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
     private var voices: [(player: AVAudioPlayerNode, varispeed: AVAudioUnitVarispeed)] = []
+    /// What each voice was last given to play (so `stop(_:)` can cut just those).
+    private var voiceEffects: [SoundEffect?] = Array(repeating: nil, count: SoundManager.voiceCount)
     private var nextVoice = 0
+    private var lastPencil: SoundEffect?
     private var buffers: [SoundEffect: AVAudioPCMBuffer] = [:]
     private var isPreloaded = false
     private var lastImpact: [AnyHashable: TimeInterval] = [:]
@@ -162,12 +175,50 @@ final class SoundManager {
         guard engine.isRunning else { return }
 
         let voice = voices[nextVoice]
+        voiceEffects[nextVoice] = effect
         nextVoice = (nextVoice + 1) % voices.count
         voice.player.volume = min(max(volume, 0), 1)
         let jitter = pitchVariation > 0 ? Float.random(in: -pitchVariation...pitchVariation) : 0
         voice.varispeed.rate = min(max(rate + jitter, 0.5), 2)
         voice.player.scheduleBuffer(buffer, at: nil, options: .interrupts)
         if !voice.player.isPlaying { voice.player.play() }
+    }
+
+    /// One pencil stroke: the next of the three takes, never the one just played. `pace` (0 calm … 1 brisk) sets
+    /// its rate and pitch, a touch faster and higher for quick strokes, slower and lower for unhurried ones, with
+    /// a little variation on top.
+    func playPencil(pace: Double, volume: Float = 0.4) {
+        let choices = SoundEffect.pencils.filter { $0 != lastPencil }
+        guard let take = choices.randomElement() else { return }
+        lastPencil = take
+        let pace = Float(min(max(pace, 0), 1))
+        play(take, volume: volume * (0.85 + 0.15 * pace), pitchVariation: 0.025, rate: 0.9 + 0.2 * pace)
+    }
+
+    /// The page-slide between onboarding slides: soft and low, a shade deeper going back. Any earlier one still
+    /// sounding is cut first, so quick clicks never stack.
+    func playTransition(forward: Bool = true) {
+        stop([.slideWhoosh])
+        play(.slideWhoosh, volume: 0.2, pitchVariation: 0.02, rate: forward ? 1 : 0.94)
+    }
+
+    /// The falling grain's rush of air: understated, under the tinks. `intensity` (0 … 1) is how fast it's going
+    /// when the rush peaks: a little louder and brighter for a faster fall.
+    func playAir(intensity: Double) {
+        stop([.grainAir])
+        let intensity = Float(min(max(intensity, 0), 1))
+        play(.grainAir, volume: 0.12 + 0.1 * intensity, pitchVariation: 0.02, rate: 0.92 + 0.12 * intensity)
+    }
+
+    /// Cuts off any of `effects` still sounding (the voices stay ready for the next sound).
+    func stop(_ effects: [SoundEffect]) {
+        guard engine.isRunning else { return }
+        for (index, voice) in voices.enumerated() {
+            guard let effect = voiceEffects[index], effects.contains(effect) else { continue }
+            voice.player.stop()
+            voice.player.play()
+            voiceEffects[index] = nil
+        }
     }
 
     /// The overflow keepsake's smoke puff, a little different each time.
