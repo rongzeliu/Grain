@@ -59,6 +59,6 @@ Everything stays on your Mac. There are no accounts, no analytics and no trackin
 
 ## Credits
 
-Grain uses 3D models, textures and sounds by other creators under CC BY 4.0, CC0 and similar licenses. The complete list, with links and licenses, is inside the app under **Grain > Credits…** (`Grain/CreditsView.swift`); [CREDITS.md](CREDITS.md) covers the models and textures.
+Grain uses 3D models, textures and sounds by other creators under CC BY 4.0, CC0 and similar licenses. The full list, with links and licenses, is in [CREDITS.md](CREDITS.md) and inside the app under **Grain > Credits…** (`Grain/CreditsView.swift`).
 
 © 2026 Robin Liu

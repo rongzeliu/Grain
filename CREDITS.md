@@ -29,6 +29,9 @@ Grain uses the following third-party assets. Thank you to their creators.
 - **Tink** (light contact) and **Thud** (heavy contact) by freesound_community — Pixabay (no attribution required; credited with thanks)
 - **Poof** (overflow keepsake vanishing) by freesound_community — Pixabay
 - **Coin** (coin landing) by freesound_gamestudio — Pixabay
+- **Writing with Pencil** (calendar pencil strokes) by Sarthak Raj (sarthakraj_308) — https://pixabay.com/sound-effects/film-special-effects-writing-with-pencil-290381/
+- **Book Foley Finger Slide 1** (slide transitions) by floraphonic — https://pixabay.com/sound-effects/film-special-effects-book-foley-finger-slide-1-186130/
+- **Air Whoosh** (falling grain air) by Advik Singh (Scratchonix) — https://pixabay.com/sound-effects/film-special-effects-air-whoosh-380651/
 
 ## Textures (Poly Haven)
 
