@@ -43,7 +43,7 @@ export const CLIPS: Clip[] = [
     video: "/demo/week.mp4",
     webm: "/demo/week.webm",
     title: "Weeks that forgive a missed day",
-    caption: "Aim for five, on any days you like. Weeks run Monday to Sunday, then start fresh.",
+    caption: "Set how many times a week you want to do each goal. Counts reset every Monday.",
     still: {
       src: "/screenshots/weekly-progress.png",
       webp: "/screenshots/weekly-progress.webp 600w",
@@ -56,7 +56,7 @@ export const CLIPS: Clip[] = [
     video: "/demo/seal.mp4",
     webm: "/demo/seal.webm",
     title: "A jar for every month",
-    caption: "At month's end you cork the jar and it joins the shelf as it was. Open one later to see what you did, and how often.",
+    caption: "When the month ends, you seal the jar and it moves to the shelf. Click a sealed jar to see that month's tasks and how many times you did each one.",
     still: {
       src: "/screenshots/sealed-shelf.png",
       webp: "/screenshots/sealed-shelf-1100.webp 1100w, /screenshots/sealed-shelf.webp 2200w",
