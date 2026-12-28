@@ -22,6 +22,10 @@ Each frame shows its screenshot until its clip exists in `public/demo/`; the bui
 
 To check the layout with awkward data, run the dev server and add `?data=worst`, `?data=one` or `?data=empty` (`src/stress.tsx`, left out of builds).
 
+## Privacy text
+
+The Privacy panel (`src/App.tsx`) says nothing leaves the device, which holds for v1.0 because its Sparkle updater is off. Update the text in the release that turns update checks on.
+
 ## Screenshots
 
 Taken from a Debug build with a made-up sample profile, window at 1100 × 760, captured at 2x. The hero keeps the whole window; the other two are cropped to its content. Each PNG has WebP versions beside it (`-1100` for ordinary screens, `-narrow` for the closer phone crop); regenerate those when a PNG changes, because browsers load the WebP.

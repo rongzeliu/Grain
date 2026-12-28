@@ -24,6 +24,8 @@
     color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
+    /* Room for the sticky header above anything scrolled or tabbed to. */
+    scroll-padding-top: 5rem;
   }
   body {
     font-family: var(--font-sans);

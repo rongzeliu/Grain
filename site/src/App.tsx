@@ -21,6 +21,7 @@ export default function App() {
         <Hero />
         <Rhythm />
         <Install />
+        <Privacy />
         <Credits />
       </main>
       <Footer />
@@ -30,17 +31,24 @@ export default function App() {
 }
 
 function Header() {
+  const scrolled = useScrolledPast(8);
   return (
-    <header className={`${PAGE} flex items-center justify-between gap-4 py-4`}>
-      <a href="#" className="flex items-center gap-2 py-2">
-        <img src="/icon.png" alt="" width={36} height={36} className="-ml-1 size-9 shrink-0" />
-        <span className="text-lg font-medium">Grain</span>
-      </a>
-      <nav className="flex items-center gap-6 text-sm text-ink-soft">
-        <a href="#features" className="hidden py-3 transition-colors hover:text-ink sm:block">Features</a>
-        <a href="#install" className="py-3 transition-colors hover:text-ink">Install</a>
-        <a href={DOWNLOAD_URL} download className="press py-3 font-medium text-forest hover:text-forest-deep">Download</a>
-      </nav>
+    <header
+      className={`sticky top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
+        scrolled ? "border-line bg-parchment/90 backdrop-blur-md" : "border-transparent"
+      }`}
+    >
+      <div className={`${PAGE} flex items-center justify-between gap-4 py-2`}>
+        <a href="#" className="flex items-center gap-2 py-2">
+          <img src="/icon.png" alt="" width={36} height={36} className="-ml-1 size-9 shrink-0" />
+          <span className="text-lg font-medium">Grain</span>
+        </a>
+        <nav className="flex items-center gap-4 text-sm text-ink-soft sm:gap-6">
+          <a href="#features" className="py-3 transition-colors hover:text-ink max-[374px]:hidden">Features</a>
+          <a href="#install" className="py-3 transition-colors hover:text-ink">Install</a>
+          <a href={DOWNLOAD_URL} download className="press py-3 font-medium text-forest hover:text-forest-deep">Download</a>
+        </nav>
+      </div>
     </header>
   );
 }
@@ -48,7 +56,7 @@ function Header() {
 function Hero() {
   const { hero, version, size, requirements } = content;
   return (
-    <section className={`${PAGE} pt-8 pb-20 sm:pt-12 lg:pb-28`}>
+    <section className={`${PAGE} pt-10 pb-20 sm:pt-14 lg:pb-28`}>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-end lg:gap-16">
         <h1 className="max-w-[13em] text-[2.5rem] leading-[1.08] tracking-[-0.01em] sm:text-6xl sm:leading-[1.05]">
           A glass jar for the goals you actually keep
@@ -88,25 +96,20 @@ function Rhythm() {
     lastOpen.current = open;
   }, [open]);
   const reducedMotion = useMedia(REDUCED_MOTION);
-  const roomy = useMedia("(min-width: 640px)");
   const columns = clips.map(({ still }) => `minmax(0, ${(still.width / still.height).toFixed(4)}fr)`).join(" ");
   return (
-    <section id="features" className={`${PAGE} scroll-mt-8 pb-20 lg:pb-28`}>
+    <section id="features" className={`${PAGE} pb-20 lg:pb-28`}>
       {clips.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-16 lg:grid-cols-(--columns)" style={{ "--columns": columns } as CSSProperties}>
           {clips.map((clip) => {
             const tall = clip.still.height > clip.still.width;
-            // Worth opening only when the full picture has more to show than its card does.
-            const expandable = roomy && (!tall || hasRecording(clip));
             const frame = <Frame clip={clip} sizes={tall ? "360px" : "(min-width: 1152px) 716px, calc(100vw - 48px)"} />;
             return (
               <figure key={clip.video} className={tall ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start" : "grid grid-cols-[minmax(0,1fr)] content-start gap-6"}>
                 <div className={tall ? "w-full max-w-[360px]" : undefined}>
-                  {!expandable ? (
-                    frame
-                  ) : open === clip ? (
+                  {open === clip ? (
                     // While open, the frame lives in the lightbox; an empty slot keeps the page still.
-                    <div className="rounded-xl bg-fold" style={shape(clip.still)} />
+                    <div className={`rounded-xl bg-fold ${ASPECT}`} style={shape(clip.still)} />
                   ) : (
                     <button
                       type="button"
@@ -173,16 +176,16 @@ function Lightbox({ clip, onClose }: { clip: Clip | null; onClose: () => void })
   return (
     <AnimatePresence>
       {clip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label={clip.title}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={clip.title}>
           <motion.div
-            className="absolute inset-0 bg-[#2a1d15]/80"
+            className="absolute inset-0 bg-[#2a1d15]/90"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
           />
-          {/* As wide as fits, without ever being taller than the window. */}
-          <div className="relative" style={{ width: `min(100%, 1100px, calc((100dvh - 152px) * ${clip.still.width / clip.still.height}))` }}>
+          {/* As wide as fits, without ever being taller than the window or stretched past what the screenshot can fill. */}
+          <div className="relative" style={{ width: `min(100%, ${Math.min(1100, clip.still.width * 1.6)}px, calc((100dvh - 152px) * ${clip.still.width / clip.still.height}))` }}>
             {/* With reduced motion it fades in place instead of travelling from its card. */}
             <motion.div {...(reducedMotion ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : { layoutId: clip.video })}>
               <Frame clip={clip} eager sizes="1100px" />
@@ -207,7 +210,7 @@ function Lightbox({ clip, onClose }: { clip: Clip | null; onClose: () => void })
 
 function Install() {
   return (
-    <section id="install" className={`${PAGE} scroll-mt-8 pb-20 lg:pb-28`}>
+    <section id="install" className={`${PAGE} pb-20 lg:pb-28`}>
       <div className="grid gap-x-16 gap-y-10 border-t border-line pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div>
           <h2 className="text-3xl leading-tight">Installing on macOS</h2>
@@ -232,72 +235,130 @@ function Install() {
   );
 }
 
-function Credits() {
-  const { credits } = content;
+/** A section that folds away behind its title. Any link to `#id` on the page opens it and brings it into view. */
+function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  // The footer's Credits link opens the drawer, not just scrolls to it.
+  const section = useRef<HTMLElement>(null);
+  const reveal = useRef(false);
   useEffect(() => {
-    const sync = () => location.hash === "#credits" && setOpen(true);
-    sync();
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, []);
-  if (credits.length === 0) return null;
+    const show = () => {
+      reveal.current = true;
+      setOpen(true);
+    };
+    const onHash = () => location.hash === `#${id}` && show();
+    // Clicks too: following a link to the hash that's already in the address bar changes nothing.
+    const onClick = (e: MouseEvent) => e.target instanceof Element && e.target.closest(`a[href="#${id}"]`) && show();
+    onHash();
+    window.addEventListener("hashchange", onHash);
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      document.removeEventListener("click", onClick);
+    };
+  }, [id]);
   return (
-    <section id="credits" className={`${PAGE} scroll-mt-8`}>
+    <section ref={section} id={id} className={PAGE}>
       <div className="border-t border-line">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="credits-list"
-          onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center justify-between gap-4 py-5 text-left font-medium"
-        >
-          Credits
-          <motion.svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0 text-ink-muted" animate={{ rotate: open ? 90 : 0 }}>
-            <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </motion.svg>
-        </button>
+        <h2 className="font-sans">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={`${id}-panel`}
+            onClick={() => {
+              reveal.current = false;
+              setOpen((o) => !o);
+            }}
+            className="flex w-full items-center justify-between gap-4 py-5 text-left font-medium"
+          >
+            {title}
+            <motion.svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0 text-ink-muted" animate={{ rotate: open ? 90 : 0 }}>
+              <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </motion.svg>
+          </button>
+        </h2>
         <AnimatePresence initial={false}>
           {open && (
             <motion.div
-              id="credits-list"
-              key="credits"
+              id={`${id}-panel`}
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
+              // Opened from a link: only now is the page tall enough to scroll the panel into view.
+              onAnimationComplete={() => {
+                if (reveal.current) section.current?.scrollIntoView();
+                reveal.current = false;
+              }}
               className="overflow-hidden"
             >
-              <div className="pb-10">
-                <p className="text-sm text-ink-soft">Grain is made with these generously shared assets. Thank you to their creators.</p>
-                <div className="mt-6 grid gap-8 md:grid-cols-3">
-                  {credits.map((g) => (
-                    <div key={g.group} className="min-w-0">
-                      <h3 className="text-sm font-medium">{g.group}</h3>
-                      <ul className="mt-3 space-y-2 text-sm">
-                        {g.items.map((c) => (
-                          <li key={c.name} className="leading-snug wrap-anywhere">
-                            {c.url ? (
-                              <a href={c.url} target="_blank" rel="noreferrer" className={LINK}>
-                                <bdi>{c.name}</bdi>
-                              </a>
-                            ) : (
-                              <bdi>{c.name}</bdi>
-                            )}
-                            {c.by && <span className="text-ink-soft"> by <bdi>{c.by}</bdi></span>}
-                            {c.note && <span className="mt-0.5 block text-xs text-ink-muted">{c.note}</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <div className="pb-10">{children}</div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
     </section>
+  );
+}
+
+function Privacy() {
+  return (
+    <Panel id="privacy" title="Privacy">
+      <dl className="grid gap-8 text-sm leading-relaxed md:grid-cols-3">
+        <div>
+          <dt className="font-medium">No data collection</dt>
+          <dd className="mt-2 text-ink-soft">Grain has no accounts, no analytics, no telemetry and no third-party tracking.</dd>
+        </div>
+        <div>
+          <dt className="font-medium">Stored locally</dt>
+          <dd className="mt-2 text-ink-soft">
+            Your goals, weekly progress and sealed jars are saved on your Mac, in <Code>state.json</Code> inside Grain's app sandbox container.
+            Nothing leaves your device.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium">This website</dt>
+          <dd className="mt-2 text-ink-soft">
+            This site collects no personal information and sets no tracking cookies. Its host, Vercel, processes IP addresses to deliver
+            the page.
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-8 text-sm text-ink-muted">
+        Applies to Grain v1.0. Effective December 2026. Questions? Reach Robin Liu{" "}
+        <a href="https://github.com/rongzeliu" target="_blank" rel="noreferrer" className={LINK}>on GitHub</a>.
+      </p>
+    </Panel>
+  );
+}
+
+function Credits() {
+  const { credits } = content;
+  if (credits.length === 0) return null;
+  return (
+    <Panel id="credits" title="Credits">
+      <p className="text-sm text-ink-soft">Grain is made with these generously shared assets. Thank you to their creators.</p>
+      <div className="mt-6 grid gap-8 md:grid-cols-3">
+        {credits.map((g) => (
+          <div key={g.group} className="min-w-0">
+            <h3 className="text-sm font-medium">{g.group}</h3>
+            <ul className="mt-3 space-y-2 text-sm">
+              {g.items.map((c) => (
+                <li key={c.name} className="leading-snug wrap-anywhere">
+                  {c.url ? (
+                    <a href={c.url} target="_blank" rel="noreferrer" className={LINK}>
+                      <bdi>{c.name}</bdi>
+                    </a>
+                  ) : (
+                    <bdi>{c.name}</bdi>
+                  )}
+                  {c.by && <span className="text-ink-soft"> by <bdi>{c.by}</bdi></span>}
+                  {c.note && <span className="mt-0.5 block text-xs text-ink-muted">{c.note}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Panel>
   );
 }
 
@@ -310,6 +371,7 @@ function Footer() {
           Grain {version}, {requirements}
         </span>
         <span className="flex shrink-0 items-center gap-6">
+          <a href="#privacy" className="py-2 transition-colors hover:text-ink">Privacy</a>
           {credits.length > 0 && <a href="#credits" className="py-2 transition-colors hover:text-ink">Credits</a>}
           <span>© 2026 Robin Liu</span>
         </span>
@@ -319,7 +381,12 @@ function Footer() {
 }
 
 const hasRecording = (clip: Clip) => recordings.includes(clip.video) || (!!clip.webm && recordings.includes(clip.webm));
-const shape = (still: Still): CSSProperties => ({ aspectRatio: `${still.width} / ${still.height}` });
+/** The picture's shape, which on a phone is that of its closer crop. Goes with `shape`. */
+const ASPECT = "w-full aspect-(--narrow) sm:aspect-(--wide)";
+const shape = (still: Still) => {
+  const narrow = still.narrow ?? still;
+  return { "--narrow": `${narrow.width} / ${narrow.height}`, "--wide": `${still.width} / ${still.height}` } as CSSProperties;
+};
 
 /** The app's window: its recording if public/demo has one, otherwise its screenshot. */
 function Frame({ clip, sizes, eager = false }: { clip: Clip; sizes: string; eager?: boolean }) {
@@ -327,12 +394,8 @@ function Frame({ clip, sizes, eager = false }: { clip: Clip; sizes: string; eage
   const [broken, setBroken] = useState(false);
   const [missing, setMissing] = useState(false);
   const reducedMotion = useMedia(REDUCED_MOTION);
-  const narrow = still.narrow ?? still;
   return (
-    <div
-      className="relative aspect-(--narrow) w-full overflow-hidden rounded-xl bg-fold shadow-window sm:aspect-(--wide)"
-      style={{ "--narrow": `${narrow.width} / ${narrow.height}`, "--wide": `${still.width} / ${still.height}` } as CSSProperties}
-    >
+    <div className={`relative overflow-hidden rounded-xl bg-fold shadow-window ${ASPECT}`} style={shape(still)}>
       {hasRecording(clip) && !broken ? (
         <video
           className="absolute inset-0 size-full object-cover object-left"
@@ -367,6 +430,16 @@ function Frame({ clip, sizes, eager = false }: { clip: Clip; sizes: string; eage
         </picture>
       )}
     </div>
+  );
+}
+
+function useScrolledPast(distance: number) {
+  return useSyncExternalStore(
+    (changed) => {
+      window.addEventListener("scroll", changed, { passive: true });
+      return () => window.removeEventListener("scroll", changed);
+    },
+    () => window.scrollY > distance,
   );
 }
 
