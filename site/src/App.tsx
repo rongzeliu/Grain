@@ -138,10 +138,12 @@ function Rhythm() {
         </div>
       )}
       <Lightbox clip={open} onClose={() => setOpen(null)} />
-      <p className={`max-w-[44rem] text-xl leading-relaxed ${clips.length > 0 ? "mt-20 lg:mt-24" : ""}`}>
-        Grain has no account, no analytics and no tracking.{" "}
-        <span className="text-ink-soft">Your goals and jars live in a single file on your Mac.</span>
-      </p>
+      <div className={`border-t border-line pt-12 ${clips.length > 0 ? "mt-20 lg:mt-24" : ""}`}>
+        <p className="max-w-[44rem] text-xl leading-relaxed text-balance">
+          Grain has no account, no analytics, and no tracking.{" "}
+          <span className="text-ink-soft">Your goals and jars live in a single file on your Mac.</span>
+        </p>
+      </div>
     </section>
   );
 }
@@ -214,8 +216,8 @@ function Install() {
       <div className="grid gap-x-16 gap-y-10 border-t border-line pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div>
           <h2 className="text-3xl leading-tight">Installing on macOS</h2>
-          <p className="mt-3 max-w-[34rem] leading-relaxed text-ink-soft">
-            Grain isn't notarized by Apple yet, so macOS blocks it the first time. It takes two steps, once.
+          <p className="mt-3 max-w-[34rem] leading-relaxed text-balance text-ink-soft">
+            Grain isn't notarized by Apple yet, so macOS blocks it the first time. You only need to do this once.
           </p>
         </div>
         <ol className="space-y-8">
@@ -464,7 +466,7 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
 }
 
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-fold px-1.5 py-0.5 font-mono text-[0.9em]">{children}</code>;
+  return <code className="rounded bg-ink/5 px-1.5 py-0.5 font-mono text-[0.9em]">{children}</code>;
 }
 
 function CommandLine({ command }: { command: string }) {

@@ -43,7 +43,7 @@ export const CLIPS: Clip[] = [
     video: "/demo/week.mp4",
     webm: "/demo/week.webm",
     title: "Weeks that forgive a missed day",
-    caption: "Aim for five sessions and any five days will do. The count runs Monday to Sunday, then starts fresh.",
+    caption: "Aim for five, on any days you like. Weeks run Monday to Sunday, then start fresh.",
     still: {
       src: "/screenshots/weekly-progress.png",
       webp: "/screenshots/weekly-progress.webp 600w",
