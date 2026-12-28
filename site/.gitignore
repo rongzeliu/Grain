@@ -2,3 +2,6 @@ node_modules/
 dist/
 .vercel/
 .env.local
+
+# The 28 MB app zip: copied in for local testing; commit it only if you choose Vercel hosting.
+public/Grain.zip

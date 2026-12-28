@@ -2,19 +2,20 @@
 
 @theme {
   --color-parchment: #f6efe4;
-  --color-cream: #f6ecdc;
+  /* Raised or pressed-in paper: one clear step down from the page. */
+  --color-fold: #ebe0cf;
+  /* Three text roles. All pass 4.5:1 on parchment. */
   --color-ink: #4a3326;
+  --color-ink-soft: #654d3f;
+  --color-ink-muted: #7a6355;
+  --color-line: #ddd0bd;
   --color-forest: #2f523b;
   --color-forest-deep: #243f2d;
-  --color-honey: #e2a63e;
-  --color-wood: #9a6a44;
-  --color-clay: #b87547;
-  --color-sage: #859977;
-  --color-slate: #758a9c;
-  --color-ochre: #c79e5e;
-  --font-rounded: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  /* The serif Grain opens with in the app. */
+  --font-display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --shadow-window: 0 1px 2px rgb(40 30 22 / 0.12), 0 16px 32px -16px rgb(40 30 22 / 0.28);
 }
 
 @layer base {
@@ -26,10 +27,21 @@
   }
   body {
     font-family: var(--font-sans);
+    overflow-wrap: break-word;
     /* A faint paper grain, so the parchment reads as a surface rather than a flat fill. */
-    background-image:
-      radial-gradient(1200px 600px at 50% -10%, rgb(255 250 240 / 0.9), transparent 70%),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.29 0 0 0 0 0.2 0 0 0 0 0.15 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.29 0 0 0 0 0.2 0 0 0 0 0.15 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-forest);
+    outline-offset: 3px;
   }
   ::selection {
     background: rgb(226 166 62 / 0.35);
@@ -39,5 +51,28 @@
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+/* Feedback on the press, not the release: a quick, slight give, then a soft return. */
+@layer components {
+  .press {
+    transition-property: transform, color, background-color;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .press:active {
+    transform: scale(0.97);
+    transition-duration: 100ms;
+    transition-timing-function: ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press:active {
+    transform: none;
+    opacity: 0.8;
   }
 }

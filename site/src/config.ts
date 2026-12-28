@@ -8,20 +8,64 @@ export const VERSION = "v1.0";
 export const DOWNLOAD_SIZE = "28 MB";
 export const REQUIREMENTS = "macOS 15.0+ (Apple Silicon & Intel)";
 
-/** Screen recordings in public/demo/. A clip that isn't there yet shows a placeholder frame instead. */
-export type Clip = { src: string; webm?: string; title: string; caption: string };
+/** A screenshot in public/screenshots/ (2x pixels; width and height are in CSS pixels). */
+export type Still = {
+  src: string;
+  /** WebP versions, as a srcset. */
+  webp: string;
+  width: number;
+  height: number;
+  alt: string;
+  /** A closer crop for phones, where the whole window would be too small to read. */
+  narrow?: { webp: string; width: number; height: number };
+};
+
+/** One moment of the app: a screenshot, replaced by a recording as soon as `video` exists in public/demo/. */
+export type Clip = { video: string; webm?: string; title: string; caption: string; still: Still };
 
 export const HERO_CLIP: Clip = {
-  src: "/demo/hero.mp4",
+  video: "/demo/hero.mp4",
   webm: "/demo/hero.webm",
   title: "Finishing a goal",
-  caption: "Tick a goal and its charm drops into this month's jar.",
+  caption: "Tick a goal and its charm drops into this month's jar",
+  still: {
+    src: "/screenshots/hero-desk.png",
+    webp: "/screenshots/hero-desk-1100.webp 1100w, /screenshots/hero-desk.webp 2200w",
+    width: 1100,
+    height: 760,
+    alt: "Grain's desk view: today's goals in the sidebar, a glass jar partly filled with small charms, and three sealed jars on the shelf",
+    narrow: { webp: "/screenshots/hero-desk-narrow.webp", width: 812, height: 728 },
+  },
 };
 
 export const CLIPS: Clip[] = [
-  { src: "/demo/finishes.mp4", title: "Desk finishes", caption: "Warm Oak, Dark Walnut, Matte Cedar and the felt mat." },
-  { src: "/demo/seal.mp4", title: "Sealing the month", caption: "Cork it, shelve it, and look back any time." },
-  { src: "/demo/onboarding.mp4", title: "The opening story", caption: "Why big resolutions fade, and small goals stick." },
+  {
+    video: "/demo/week.mp4",
+    webm: "/demo/week.webm",
+    title: "Weeks that forgive a missed day",
+    caption: "Aim for five sessions and any five days will do. The count runs Monday to Sunday, then starts fresh.",
+    still: {
+      src: "/screenshots/weekly-progress.png",
+      webp: "/screenshots/weekly-progress.webp 600w",
+      width: 300,
+      height: 418,
+      alt: "Grain's Week tab: Run 3 km 2 of 3, Read 15 pages before bed 2 of 5, Practice one chord change 1 of 4, Ship one small fix 1 of 2",
+    },
+  },
+  {
+    video: "/demo/seal.mp4",
+    webm: "/demo/seal.webm",
+    title: "A jar for every month",
+    caption: "At month's end you cork the jar and it joins the shelf as it was. Open one later to see what you did, and how often.",
+    still: {
+      src: "/screenshots/sealed-shelf.png",
+      webp: "/screenshots/sealed-shelf-1100.webp 1100w, /screenshots/sealed-shelf.webp 2200w",
+      width: 1100,
+      height: 728,
+      alt: "Grain's shelf view: sealed jars for September, October and November, with November open to show 42 tasks by category",
+      narrow: { webp: "/screenshots/sealed-shelf-narrow.webp", width: 672, height: 448 },
+    },
+  },
 ];
 
 /** Mirrors CREDITS.md and the in-app Grain > Credits. */

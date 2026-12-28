@@ -13,11 +13,18 @@ npm run build    # outputs dist/
 
 | What | Where |
 | --- | --- |
+| Screenshots | `public/screenshots/` (sizes, crops and alt text in `src/config.ts`) |
 | Screen recordings | `public/demo/` (names in `public/demo/README.md`, titles in `src/config.ts`) |
 | Download link | `VITE_DOWNLOAD_URL` env var, or drop the zip at `public/Grain.zip` |
 | Version, size, requirements | `src/config.ts` |
 
-Until a clip exists, its frame shows a placeholder; the hero falls back to `public/demo/poster.jpg`, a render of the desk.
+Each frame shows its screenshot until its clip exists in `public/demo/`; the build looks at that folder, so nothing else needs changing and a missing clip is never requested.
+
+To check the layout with awkward data, run the dev server and add `?data=worst`, `?data=one` or `?data=empty` (`src/stress.tsx`, left out of builds).
+
+## Screenshots
+
+Taken from a Debug build with a made-up sample profile, window at 1100 × 760, captured at 2x. The hero keeps the whole window; the other two are cropped to its content. Each PNG has WebP versions beside it (`-1100` for ordinary screens, `-narrow` for the closer phone crop); regenerate those when a PNG changes, because browsers load the WebP.
 
 ## Hosting Grain.zip
 
@@ -46,8 +53,7 @@ ffmpeg -i in.mov -vf "scale=1100:-2,fps=30" -c:v libvpx-vp9 -crf 38 -b:v 0 -an h
 Recommended clips:
 
 1. `hero.mp4`: tick a daily goal in the sidebar, the charm falls and settles in the jar, the counter ticks up.
-2. `finishes.mp4`: open the shop and switch Warm Oak, Dark Walnut, Matte Cedar and the felt mat, then a window view or two.
+2. `week.mp4`: the Week tab, logging a session with + and the bar filling. Shown cropped to the left edge of the window, where the sidebar is.
 3. `seal.mp4`: the seal ritual (corking the jar and it flying to the shelf), then click the shelf jar to open the inspector with its category bar and grouped tasks.
-4. `onboarding.mp4`: the calendar slide, with the days crossed off and the resolutions fading to "Grain helps you set goals you can keep".
 
 Use the Debug build (its own profile) so your real jars never appear in a recording. The ⌘⇧S seal shortcut there lets you record the ritual mid-month.
