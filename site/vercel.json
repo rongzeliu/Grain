@@ -5,9 +5,15 @@
   "outputDirectory": "dist",
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/",
       "has": [{ "type": "host", "value": "try-grain-app.vercel.app" }],
-      "destination": "https://grain.robinliu.dev/:path*",
+      "destination": "https://grain.robinliu.dev/",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "try-grain-app.vercel.app" }],
+      "destination": "https://grain.robinliu.dev/$1",
       "permanent": true
     }
   ],
