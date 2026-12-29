@@ -44,8 +44,8 @@ function Header() {
   const send = useSendToMac();
   return (
     <header
-      className={`sticky top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
-        scrolled ? "border-line bg-parchment/90 backdrop-blur-md" : "border-transparent"
+      className={`sticky top-0 z-40 border-b transition-colors duration-200 ${
+        scrolled ? "border-line bg-parchment" : "border-transparent"
       }`}
     >
       <div className={`${PAGE} flex items-center justify-between gap-4 py-2`}>

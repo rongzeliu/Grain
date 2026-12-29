@@ -21,7 +21,7 @@ export function Looks({ looks, className }: { looks: LooksContent; className: st
       <div className="relative aspect-1100/728 w-full overflow-hidden rounded-xl bg-fold shadow-window">
         {/* Fetched as the section comes near, so a look is ready before it's asked for. */}
         {items.map((item) => (
-          <Picture key={item.src} look={item} hidden />
+          <Picture key={item.src} look={item} hidden decoding="async" />
         ))}
         {layers.map(({ key, index: i }, at) => (
           <motion.div
@@ -33,7 +33,7 @@ export function Looks({ looks, className }: { looks: LooksContent; className: st
             // Covered completely: the layers under this one are done.
             onAnimationComplete={() => setLayers((all) => all.slice(Math.max(0, all.findIndex((l) => l.key === key))))}
           >
-            <Picture look={items[i]!} hidden={at < layers.length - 1} />
+            <Picture look={items[i]!} hidden={at < layers.length - 1} decoding={key === 0 ? "async" : "sync"} />
           </motion.div>
         ))}
         {items.length > 1 && (
@@ -56,7 +56,9 @@ export function Looks({ looks, className }: { looks: LooksContent; className: st
   );
 }
 
-function Picture({ look, hidden = false }: { look: Look; hidden?: boolean }) {
+/** Full-size pictures take a while to decode. While the page scrolls in, that mustn't hold it up (async); a look that was just
+ *  asked for was fetched already, and mustn't flash in empty (sync). */
+function Picture({ look, hidden = false, decoding }: { look: Look; hidden?: boolean; decoding: "async" | "sync" }) {
   return (
     <img
       src={look.src}
@@ -65,7 +67,7 @@ function Picture({ look, hidden = false }: { look: Look; hidden?: boolean }) {
       alt={hidden ? "" : look.alt}
       aria-hidden={hidden || undefined}
       loading="lazy"
-      decoding="sync"
+      decoding={decoding}
       draggable={false}
       className="absolute inset-0 size-full object-cover"
     />
