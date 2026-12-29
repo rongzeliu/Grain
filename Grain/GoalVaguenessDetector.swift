@@ -75,7 +75,7 @@ nonisolated struct GoalText {
 
     private static let broadPhrases = [
         "more", "less", "better", "regularly", "consistently", "often", "get into", "work on", "start", "try", "improve",
-        "healthy", "healthier", "stronger", "fitter", "get fit", "get good",
+        "healthy", "healthier", "stronger", "fitter", "get fit", "get good", "learn to", "in shape",
     ]
     /// Activities without a mold of their own that still need a size.
     private static let bareActivities = ["meditate", "meditation", "sleep"]

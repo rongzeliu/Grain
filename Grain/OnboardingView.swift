@@ -2085,6 +2085,7 @@ private struct GoalsSlide: View {
     /// The shaped goal joins the list, or takes the place of the suggested starter if nobody has touched it.
     private func take(_ shaped: ShapedGoal) {
         let goal = GoalStore.StarterGoal(title: shaped.title, pillar: shaped.pillar, target: shaped.target,
+                                         days: shaped.days,
                                          firstStep: shaped.firstStep)
         vagueText = ""
         withAnimation(.easeOut(duration: 0.25)) {
@@ -2129,6 +2130,12 @@ private struct StarterRow: View {
                 .foregroundStyle(GrainUI.ink)
                 .focused(focus, equals: goal.id)
                 .onSubmit { focus.wrappedValue = nil }  // Return finishes the title; it never skips ahead
+            if let schedule = Weekdays.caption(for: goal.days) {
+                Text(schedule)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(GrainUI.ink.opacity(0.5))
+                    .fixedSize()
+            }
             TargetStepper(target: $goal.target)
             Button { onRemove?() } label: {
                 Image(systemName: "xmark")
@@ -2144,6 +2151,10 @@ private struct StarterRow: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 6)
+        // A count that no longer fits the chosen days goes back to any day.
+        .onChange(of: goal.target) { _, target in
+            if !goal.days.isEmpty, goal.days.count != target { goal.days = [] }
+        }
         // A new pillar brings its own suggested goal, unless you've already written your own.
         .onChange(of: goal.pillar) { old, new in
             let templates = GoalStore.starterTemplates

@@ -10,6 +10,8 @@ struct ShapedGoal: Equatable {
     var title: String
     var pillar: Pillar
     var target: Int
+    /// Days it appears in Today; empty means any day.
+    var days: Set<Int> = []
     /// A one-off starter task to put in Today, if it was asked for.
     var firstStep: String?
 }
@@ -41,7 +43,11 @@ struct GoalMoldView: View {
     @State private var pick: String?
     @State private var customUnit = ""
     @State private var times = 3
+    /// Chosen days (empty: any day). They always match `times`: picking days sets it, and a different count clears them.
+    @State private var days: Set<Int> = []
     @State private var addsFirstStep = false
+    /// × (or Esc, or a click outside) asks before throwing the goal away.
+    @State private var confirmsDiscard = false
     /// The text and mold the prompts were filled in for, so going back and forth keeps what was typed.
     @State private var prepared: Prepared?
     @FocusState private var focus: Field?
@@ -107,7 +113,11 @@ struct GoalMoldView: View {
         .padding(.bottom, 22)
         .frame(width: 440)
         .foregroundStyle(GrainUI.ink)
+        .disabled(confirmsDiscard)
+        .overlay { if confirmsDiscard { discardCard } }
         .background(GrainUI.parchment)
+        .background { OutsideClickReader(onClick: askToClose) }
+        .animation(.easeOut(duration: 0.15), value: confirmsDiscard)
         .environment(\.colorScheme, .light)
         .onAppear { focus = step == 0 ? .goal : .subject }
         .onChange(of: text) {
@@ -128,6 +138,10 @@ struct GoalMoldView: View {
                 .monospacedDigit()
                 .foregroundStyle(GrainUI.ink.opacity(0.45))
                 .accessibilityLabel("Step \(step + 1) of \(Self.stepCount)")
+            DismissButton(action: askToClose)
+                .keyboardShortcut(confirmsDiscard ? nil : .cancelAction)
+                .padding(.leading, 6)
+                .padding(.trailing, -6)
         }
     }
 
@@ -187,14 +201,28 @@ struct GoalMoldView: View {
     private var rhythmStep: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
-                MoldPrompt("How many times a week?")
-                HStack(spacing: 14) {
-                    ForEach(1...7, id: \.self) { count in
-                        MoldOption(title: "\(count)×", isSelected: times == count) { times = count }
-                            .accessibilityLabel(count == 1 ? "Once a week" : "\(count) times a week")
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        MoldPrompt("How many times a week?")
+                        HStack(spacing: 11) {
+                            ForEach(1...7, id: \.self) { count in
+                                MoldOption(title: "\(count)×", isSelected: times == count) {
+                                    times = count
+                                    if days.count != count { days = [] }
+                                }
+                                .accessibilityLabel(count == 1 ? "Once a week" : "\(count) times a week")
+                            }
+                        }
+                    }
+                    Spacer(minLength: 12)
+                    VStack(alignment: .leading, spacing: 8) {
+                        MoldPrompt("On which days?")
+                        DaysPicker(days: $days, size: 13)
+                            .padding(.top, 2)
+                            .onChange(of: days) { _, new in if !new.isEmpty { times = new.count } }
                     }
                 }
-                Text("Any day. It waits in Today until the week’s count is met.")
+                Text(days.isEmpty ? "It waits in Today until the week’s count is met." : "It shows up in Today on those days.")
                     .font(.system(size: 12))
                     .foregroundStyle(GrainUI.ink.opacity(0.55))
                     .padding(.top, 2)
@@ -226,7 +254,7 @@ struct GoalMoldView: View {
         let isReady = step > 0 && !action.isEmpty
         return VStack(alignment: .leading, spacing: 14) {
             Rectangle().fill(GrainUI.ink.opacity(0.10)).frame(height: 0.5)
-            Text(isReady ? Self.sentence(action: action, times: times)
+            Text(isReady ? Self.sentence(action: action, times: times, days: days)
                  : step == 0 ? "Next, two short questions make it concrete." : "This week, I will…")
                 .font(.system(size: 17, weight: .regular, design: .serif))
                 .foregroundStyle(GrainUI.ink.opacity(isReady ? 0.9 : 0.4))
@@ -236,22 +264,20 @@ struct GoalMoldView: View {
         }
     }
 
-    static func sentence(action: String, times: Int) -> String {
-        "This week, I will \(action.lowercasedFirst), \(times == 1 ? "1 time" : "\(times) times") (any day)."
+    static func sentence(action: String, times: Int, days: Set<Int> = []) -> String {
+        "This week, I will \(action.lowercasedFirst), \(times == 1 ? "1 time" : "\(times) times") (\(Weekdays.spelledOut(days)))."
     }
 
     private var footer: some View {
         HStack(spacing: 18) {
-            quietButton("Cancel") { dismiss() }
-                .keyboardShortcut(.cancelAction)
-            Spacer()
             if step > 0 {
                 quietButton("Back") { go(to: step - 1) }
             }
+            Spacer()
             PrimaryButton(title: step == Self.stepCount - 1 ? "Add goal" : "Continue", compact: true, action: advance)
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(confirmsDiscard ? nil : .defaultAction)
                 .disabled(!canContinue)
-                .opacity(canContinue ? 1 : 0.4)
+                .opacity(canContinue ? 1 : 0.7)
         }
     }
 
@@ -266,12 +292,63 @@ struct GoalMoldView: View {
         .buttonStyle(.plain)
     }
 
+    /// "Are you sure?", over the faded form.
+    private var discardCard: some View {
+        ZStack {
+            GrainUI.parchment.opacity(0.75)
+                .contentShape(Rectangle())
+                .onTapGesture {}
+            VStack(spacing: 6) {
+                Text("Discard this goal?")
+                    .font(.system(size: 18, weight: .regular, design: .serif))
+                    .foregroundStyle(GrainUI.ink)
+                Text("What you’ve filled in won’t be saved.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(GrainUI.ink.opacity(0.6))
+                HStack(spacing: 18) {
+                    quietButton("Discard") { dismiss() }
+                    PrimaryButton(title: "Keep going", compact: true, action: keepGoing)
+                        .keyboardShortcut(.defaultAction)
+                }
+                .padding(.top, 12)
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                shape.fill(GrainUI.parchment)
+                    .overlay { shape.strokeBorder(GrainUI.ink.opacity(0.12), lineWidth: 0.5) }
+                    .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+            }
+            .background {
+                Button("", action: keepGoing)
+                    .keyboardShortcut(.cancelAction)
+                    .hidden()
+            }
+        }
+        .transition(.opacity)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    /// With nothing typed yet there's nothing to lose, so it just closes.
+    private func askToClose() {
+        if step == 0, text.trimmingCharacters(in: .whitespaces).isEmpty { return dismiss() }
+        focus = nil
+        confirmsDiscard = true
+    }
+
+    private func keepGoing() {
+        confirmsDiscard = false
+        // Once the form is enabled again, back to writing.
+        DispatchQueue.main.async { focus = step == 0 ? .goal : step == 1 ? .subject : nil }
+    }
+
     // MARK: Moving along
 
     private func advance() {
         guard canContinue else { return }
         if step < Self.stepCount - 1 { return go(to: step + 1) }
-        onSave(ShapedGoal(title: action, pillar: pillar, target: times,
+        onSave(ShapedGoal(title: action, pillar: pillar, target: times, days: days,
                           firstStep: addsFirstStep ? mold.firstStepSuggestion : nil))
         dismiss()
     }
@@ -296,6 +373,7 @@ struct GoalMoldView: View {
         pick = Self.startingPick(mold)
         customUnit = ""
         times = mold.defaultTimesPerWeek
+        days = []
         addsFirstStep = false
     }
 
@@ -322,9 +400,9 @@ struct GoalMoldView: View {
 }
 
 extension GoalStore {
-    /// Adds a goal from the mold: an any-day weekly goal, plus its first step in Today if there is one.
+    /// Adds a goal from the mold: a weekly goal on its days (or any day), plus its first step in Today if there is one.
     func add(_ goal: ShapedGoal) {
-        addWeekly(title: goal.title, pillar: goal.pillar, target: goal.target)
+        addWeekly(title: goal.title, pillar: goal.pillar, target: goal.target, scheduledDays: goal.days)
         if let firstStep = goal.firstStep { addDaily(title: firstStep, pillar: goal.pillar) }
     }
 }

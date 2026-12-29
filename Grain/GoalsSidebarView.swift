@@ -531,7 +531,7 @@ struct GoalDraft {
 
 /// "+ Quick add" that opens in place: a title field and the 2×2 pillar grid, plus (Week) a target and the days it
 /// shows up in Today. "Break down a goal" sits beside it, and a vague title gets a quiet hint that leads there too. Enter adds and stays open for the next one; ⇧Enter in Today adds it already done;
-/// Escape (or leaving it empty) closes it.
+/// Escape or × closes it; a click anywhere else tucks it away, keeping what was typed for the next time it opens.
 private struct AddGoalRow: View {
     enum Kind { case today, week }
 
@@ -553,22 +553,25 @@ private struct AddGoalRow: View {
         Group {
             if isAdding {
                 VStack(alignment: .leading, spacing: 9) {
-                    TextField(kind == .week ? "Weekly goal" : "New goal", text: $title)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .foregroundStyle(GrainUI.ink)
-                        .focused($isFocused)
-                        .onKeyPress(.return, phases: .down) { press in
-                            guard kind == .today, press.modifiers.contains(.shift) else { return .ignored }
-                            commit(completed: true)
-                            return .handled
-                        }
-                        .onSubmit {
-                            // Fallback in case the field editor turns ⇧↩ into a plain submit before onKeyPress sees it.
-                            let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
-                            commit(completed: kind == .today && shift)
-                        }
-                        .onExitCommand(perform: close)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        TextField(kind == .week ? "Weekly goal" : "New goal", text: $title)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .foregroundStyle(GrainUI.ink)
+                            .focused($isFocused)
+                            .onKeyPress(.return, phases: .down) { press in
+                                guard kind == .today, press.modifiers.contains(.shift) else { return .ignored }
+                                commit(completed: true)
+                                return .handled
+                            }
+                            .onSubmit {
+                                // Fallback in case the field editor turns ⇧↩ into a plain submit before onKeyPress sees it.
+                                let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
+                                commit(completed: kind == .today && shift)
+                            }
+                            .onExitCommand(perform: close)
+                        DismissButton(action: close)
+                    }
                     VagueGoalNudge(text: title) { reword, suggested in
                         title = reword
                         if let suggested, !pickedPillar { pillar = suggested }
@@ -601,27 +604,18 @@ private struct AddGoalRow: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
+                .background { OutsideClickReader(onClick: tuckAway) }
                 .transition(.opacity)
             } else {
                 HStack(spacing: 0) {
-                    Button {
+                    QuickAddButton {
                         isAdding = true
                         isFocused = true
-                    } label: {
-                        Label("Quick add", systemImage: "plus")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(GrainUI.ink.opacity(0.45))
-                            .padding(.leading, 14)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                     TextLink(title: "Break down a goal", size: 12) { breakdown = .init(pillar: pillar) }
                         .help("Turn something broad into a small weekly goal")
                         .padding(.trailing, 14)
                 }
-                .modifier(RowHover())
             }
         }
         .sheet(item: $breakdown) { request in
@@ -635,6 +629,10 @@ private struct AddGoalRow: View {
             if !focused, title.trimmingCharacters(in: .whitespaces).isEmpty { isAdding = false }
         }
         .onDisappear { store.isEditingText = false }
+        // The pillar follows the words ("Sketch a poster" is Creative) until one is chosen by hand.
+        .onChange(of: title) { _, title in
+            if !pickedPillar, let match = GoalMold.matching(title)?.category.pillar { pillar = match }
+        }
         // Picking days suggests the target (M W F → 3× a week); it can still be adjusted afterwards.
         .onChange(of: days) { _, newDays in
             if !newDays.isEmpty { target = newDays.count }
@@ -650,6 +648,12 @@ private struct AddGoalRow: View {
         isFocused = true
     }
 
+    private func tuckAway() {
+        isFocused = false
+        isAdding = false
+        store.isEditingText = false
+    }
+
     private func close() {
         title = ""
         pickedPillar = false
@@ -658,16 +662,117 @@ private struct AddGoalRow: View {
     }
 }
 
+/// "+ Quick add": the ink darkens and the row warms a little under the pointer.
+private struct QuickAddButton: View {
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Label("Quick add", systemImage: "plus")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(GrainUI.ink.opacity(isHovering ? 0.85 : 0.5))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .background {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(GrainUI.ink.opacity(isHovering ? 0.08 : 0))
+                }
+                .padding(.leading, 7)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct DismissButton: View {
+    var help = "Close (Esc)"
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(GrainUI.ink.opacity(isHovering ? 0.8 : 0.45))
+                .frame(width: 20, height: 20)
+                .background {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(GrainUI.ink.opacity(isHovering ? 0.08 : 0))
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
+        .help(help)
+        .accessibilityLabel("Close")
+    }
+}
+
+/// Reports a click that starts outside this view: elsewhere in its window or, when it's in a sheet, on the window behind. The desk is a 3D scene that never takes the
+/// keyboard, so clicking it wouldn't otherwise move focus out of a text field. The click still does its own job.
+struct OutsideClickReader: NSViewRepresentable {
+    let onClick: () -> Void
+
+    func makeNSView(context: Context) -> Reader { Reader() }
+    func updateNSView(_ view: Reader, context: Context) { view.onClick = onClick }
+    static func dismantleNSView(_ view: Reader, coordinator: ()) { view.stop() }
+
+    final class Reader: NSView {
+        var onClick: () -> Void = {}
+        private var monitor: Any?
+        private var startedOutside = false
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
+                guard let self else { return event }
+                handle(event)
+                // The window behind a sheet can't use the click, and would only beep.
+                return event.window != nil && event.window === window?.sheetParent ? nil : event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        /// Acts on release, so nothing moves under a click that is still landing (and selecting text by dragging
+        /// out of the field doesn't count).
+        private func handle(_ event: NSEvent) {
+            if event.type == .leftMouseDown {
+                startedOutside = event.window === window
+                    ? !bounds.contains(convert(event.locationInWindow, from: nil))
+                    : event.window != nil && event.window === window?.sheetParent
+            } else if startedOutside {
+                startedOutside = false
+                DispatchQueue.main.async { [weak self] in self?.onClick() }
+            }
+        }
+    }
+}
+
 /// Any day | M T W T F S S — which days a weekly goal appears in Today. Any day (no days picked) means it
 /// follows you in Today every day until the week's target is met. Plain text options; the choice is shown by
 /// weight, opacity and a thin underline.
-private struct DaysPicker: View {
+struct DaysPicker: View {
     @Binding var days: Set<Int>
+    var size: CGFloat = 11
 
     var body: some View {
         let isAnyDay = days.isEmpty
         HStack(spacing: 8) {
-            RepeatOption(title: "Any day", isSelected: isAnyDay, underlined: isAnyDay) {
+            RepeatOption(title: "Any day", isSelected: isAnyDay, underlined: isAnyDay, size: size) {
                 days = []
             }
             Rectangle()
@@ -677,7 +782,7 @@ private struct DaysPicker: View {
                 ForEach(Weekdays.order, id: \.self) { weekday in
                     let included = days.contains(weekday)
                     RepeatOption(title: Weekdays.letter(for: weekday), isSelected: included,
-                                 underlined: included, minWidth: 10) {
+                                 underlined: included, minWidth: size - 1, size: size) {
                         if included { days.remove(weekday) } else { days.insert(weekday) }
                     }
                     .accessibilityLabel(Calendar(identifier: .gregorian).weekdaySymbols[weekday - 1])
@@ -695,6 +800,7 @@ private struct RepeatOption: View {
     let isSelected: Bool
     let underlined: Bool
     var minWidth: CGFloat = 0
+    var size: CGFloat = 11
     let action: () -> Void
     @State private var isHovering = false
 
@@ -702,7 +808,7 @@ private struct RepeatOption: View {
         Button(action: action) {
             Text(title)
                 .lineLimit(1)
-                .font(.system(size: 11, weight: isSelected ? .medium : .regular))
+                .font(.system(size: size, weight: isSelected ? .medium : .regular))
                 .foregroundStyle(GrainUI.ink.opacity(isSelected ? 0.9 : (isHovering ? 0.6 : 0.38)))
                 .frame(minWidth: minWidth)
                 .padding(.bottom, 3)

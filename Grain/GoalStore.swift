@@ -62,6 +62,14 @@ nonisolated enum Weekdays {
         ["S", "M", "T", "W", "T", "F", "S"][(weekday - 1) % 7]
     }
 
+    /// For the middle of a sentence: "any day", "every day" or "Mon, Wed, Fri".
+    static func spelledOut(_ days: Set<Int>) -> String {
+        if days.isEmpty { return "any day" }
+        if days == all { return "every day" }
+        let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        return order.filter(days.contains).map { names[$0 - 1] }.joined(separator: ", ")
+    }
+
     /// Short, quiet description of a schedule ("Daily", "Weekdays", "M W F"); nil for an Any-day goal.
     static func caption(for days: Set<Int>) -> String? {
         if days.isEmpty { return nil }
@@ -687,6 +695,8 @@ final class GoalStore {
         var pillar: Pillar
         var target: Int
         var isSelected = true
+        /// Days it appears in Today (from "Break down a goal"); empty means any day.
+        var days: Set<Int> = []
         /// A one-off task to add to Today with it (from "Break down a goal").
         var firstStep: String?
     }
@@ -703,7 +713,8 @@ final class GoalStore {
     /// Adds the chosen starters (selected, with a title) as recurring weekly goals, in order.
     func addStarterGoals(_ goals: [StarterGoal]) {
         for goal in goals where goal.isSelected {
-            add(ShapedGoal(title: goal.title, pillar: goal.pillar, target: goal.target, firstStep: goal.firstStep))
+            add(ShapedGoal(title: goal.title, pillar: goal.pillar, target: goal.target, days: goal.days,
+                           firstStep: goal.firstStep))
         }
     }
 

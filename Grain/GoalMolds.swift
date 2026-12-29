@@ -38,7 +38,7 @@ nonisolated enum MoldCategory: String, CaseIterable, Identifiable {
 /// All of it is the static data below; adding a mold means adding an entry to `all`.
 nonisolated struct GoalMold: Identifiable, Equatable {
     enum Key: String {
-        case reading, movement, study, music, making, writing, project, custom
+        case reading, movement, study, music, making, story, writing, project, custom
     }
 
     /// Ready-made rewords for goals that mention one of `keywords` (empty matches anything).
@@ -131,7 +131,11 @@ nonisolated extension GoalMold {
     static func matching(_ text: String) -> GoalMold? {
         let goal = GoalText(text)
         guard !goal.isErrand else { return nil }
-        return all.first { goal.contains(any: $0.keywords) } ?? all.first { goal.contains(any: $0.looseKeywords) }
+        // Reading a poem or a book about art is still reading.
+        if let verb = goal.words.first, ["read", "reading"].contains(verb) { return mold(.reading) }
+        if let match = all.first(where: { goal.contains(any: $0.keywords) }) { return match }
+        // "Learn to cook" is something to do, not a subject to study.
+        return goal.contains("learn to") ? nil : all.first { goal.contains(any: $0.looseKeywords) }
     }
 
     /// The mold for a chosen category: the one the words point at if it belongs there, otherwise the category's own.
@@ -160,10 +164,10 @@ nonisolated extension GoalMold {
 
     /// Words trimmed off both ends of a goal when looking for its subject.
     private static let fillers: Set<String> = [
-        "a", "an", "at", "back", "be", "better", "bit", "book", "books", "build", "code", "coding", "consistently", "daily",
+        "a", "an", "at", "back", "be", "better", "bit", "book", "books", "build", "code", "coding", "consistently", "create", "creating", "creative", "daily",
         "day", "do", "draw", "drawing", "each", "every", "finish", "for", "get", "good", "i", "improve", "in", "into",
         "learn", "learning", "less", "make", "month", "more", "of", "often", "on", "paint", "painting", "play", "playing",
-        "practice", "practicing", "practise", "read", "reading", "regularly", "review", "reviewing", "ship", "some",
+        "practice", "practicing", "practise", "read", "reading", "regularly", "review", "reviewing", "ship", "sketch", "sketching", "some",
         "start", "study", "studying", "the", "to", "try", "up", "want", "week", "with", "work", "working", "write", "writing",
     ]
 }
@@ -175,7 +179,7 @@ nonisolated extension GoalMold {
     static let all: [GoalMold] = [
         GoalMold(
             id: .music, category: .creative,
-            keywords: ["guitar", "piano", "violin", "cello", "drums", "bass", "ukulele", "flute", "sing", "singing", "music", "instrument"],
+            keywords: ["guitar", "piano", "violin", "cello", "drums", "bass", "ukulele", "flute", "saxophone", "sing", "singing", "song", "songs", "music", "instrument"],
             looseKeywords: ["practice", "practicing", "practise"],
             subjectPrompt: "What will you practice?", subjectExample: "Guitar, piano",
             unitPrompt: "How much is one session?", unitPicks: ["15 min", "1 song", "1 chord change"],
@@ -183,15 +187,43 @@ nonisolated extension GoalMold {
             timed: "Practice {subject} for {unit}", timedAlone: "Practice for {unit}",
             counted: "Practice {unit} on {subject}", countedAlone: "Practice {unit}"),
         GoalMold(
-            id: .writing, category: .projects,
-            keywords: ["essay", "blog", "novel", "journal", "journaling", "writing"],
-            looseKeywords: ["write"],
-            subjectPrompt: "What are you writing?", subjectExample: "My essay, a short story",
+            id: .story, category: .creative,
+            keywords: ["story", "stories", "poem", "poems", "poetry", "novel", "lyrics", "songwriting", "screenplay", "journal", "journaling",
+                       "write a book", "writing a book", "creative writing"],
+            subjectPrompt: "What are you writing?", subjectExample: "A short story, a poem",
             unitPrompt: "How much is one session?", unitPicks: ["200 words", "1 page", "20 min"],
             firstStepSuggestion: "Open a blank page and give it a title",
             timed: "Work on {subject} for {unit}", timedAlone: "Write for {unit}",
             counted: "Write {unit} of {subject}", countedAlone: "Write {unit}",
             rewords: [Reword(keywords: ["journal", "journaling"], suggestions: ["Journal for 10 min", "Write 1 journal page"])]),
+        GoalMold(
+            id: .making, category: .creative,
+            keywords: [
+                "draw", "drawing", "drawings", "sketch", "sketches", "sketching", "sketchbook", "doodle", "doodling", "paint", "painting",
+                "paintings", "watercolor", "watercolors", "watercolour", "watercolours", "art", "artwork", "illustrate", "illustration",
+                "illustrations", "comic", "comics", "calligraphy", "lettering", "design", "designing", "photo", "photos", "photography",
+                "filming", "video", "videos", "animate", "animation", "craft", "crafts", "crafting", "knit", "knitting", "crochet", "sew",
+                "sewing", "embroider", "embroidery", "pottery", "ceramics", "sculpt", "sculpture", "origami", "collage", "woodworking",
+                "dance", "dancing", "creative", "create", "creating",
+            ],
+            subjectPrompt: "What are you making?", subjectExample: "Watercolors, my sketchbook",
+            unitPrompt: "How much is one session?", unitPicks: ["20 min", "1 sketch", "1 page"],
+            firstStepSuggestion: "Set out your materials",
+            timed: "Work on {subject} for {unit}", timedAlone: "Make something for {unit}",
+            counted: "Finish {unit} of {subject}", countedAlone: "Finish {unit}",
+            rewords: [Reword(keywords: ["draw", "drawing", "sketch", "sketching"], suggestions: ["Draw for 20 min", "Finish 1 sketch"]),
+                      Reword(keywords: ["paint", "painting"], suggestions: ["Paint for 20 min", "Finish 1 small painting"]),
+                      Reword(keywords: ["dance", "dancing"], suggestions: ["Dance for 20 min", "Learn 1 routine"]),
+                      Reword(keywords: ["photo", "photos", "photography"], suggestions: ["Take 5 photos", "Edit 1 photo"])]),
+        GoalMold(
+            id: .writing, category: .projects,
+            keywords: ["essay", "blog", "writing"],
+            looseKeywords: ["write"],
+            subjectPrompt: "What are you writing?", subjectExample: "My essay, a blog post",
+            unitPrompt: "How much is one session?", unitPicks: ["200 words", "1 page", "20 min"],
+            firstStepSuggestion: "Open a blank page and give it a title",
+            timed: "Work on {subject} for {unit}", timedAlone: "Write for {unit}",
+            counted: "Write {unit} of {subject}", countedAlone: "Write {unit}"),
         GoalMold(
             id: .project, category: .projects,
             keywords: ["code", "coding", "programming", "ship", "app", "website", "side project", "portfolio"],
@@ -219,19 +251,9 @@ nonisolated extension GoalMold {
             timed: "Study {subject} for {unit}", timedAlone: "Study for {unit}",
             counted: "Work through {unit} in {subject}", countedAlone: "Work through {unit}"),
         GoalMold(
-            id: .making, category: .creative,
-            keywords: ["draw", "drawing", "sketch", "sketching", "paint", "painting", "photography", "art", "knit", "knitting"],
-            subjectPrompt: "What are you making?", subjectExample: "Watercolors, my sketchbook",
-            unitPrompt: "How much is one session?", unitPicks: ["20 min", "1 sketch", "1 page"],
-            firstStepSuggestion: "Set out your materials",
-            timed: "Work on {subject} for {unit}", timedAlone: "Make something for {unit}",
-            counted: "Finish {unit} of {subject}", countedAlone: "Finish {unit}",
-            rewords: [Reword(keywords: ["draw", "drawing", "sketch", "sketching"], suggestions: ["Draw for 20 min", "Finish 1 sketch"]),
-                      Reword(keywords: ["paint", "painting"], suggestions: ["Paint for 20 min", "Finish 1 small painting"])]),
-        GoalMold(
             id: .movement, category: .fitness,
             keywords: ["run", "running", "jog", "jogging", "walk", "walking", "walks", "gym", "exercise", "exercising", "workout",
-                       "workouts", "work out", "working out", "fit", "fitter", "fitness", "stronger", "swim", "swimming", "bike", "biking",
+                       "workouts", "work out", "working out", "in shape", "fit", "fitter", "fitness", "stronger", "swim", "swimming", "bike", "biking",
                        "cycle", "cycling", "yoga", "stretch", "stretching", "lift", "lifting", "weights", "cardio"],
             looseKeywords: ["active", "healthy", "healthier"],
             subjectPrompt: "How will you move?", subjectExample: "Run, walk, lift weights",
@@ -242,7 +264,7 @@ nonisolated extension GoalMold {
             rewords: [Reword(keywords: ["eat", "eating"], suggestions: ["Cook 1 meal at home", "Eat 2 pieces of fruit"]),
                       Reword(keywords: ["run", "running", "jog", "jogging"], suggestions: ["Run 20 min", "Run 3 km"]),
                       Reword(keywords: ["walk", "walking", "walks"], suggestions: ["Walk 20 min", "Walk 2 km"]),
-                      Reword(keywords: ["exercise", "exercising", "workout", "workouts", "work out", "working out", "fit", "fitter",
+                      Reword(keywords: ["exercise", "exercising", "workout", "workouts", "work out", "working out", "in shape", "fit", "fitter",
                                         "fitness", "stronger", "cardio", "active", "healthy", "healthier"],
                              suggestions: ["30 min walk", "Run 3 km"])]),
         GoalMold(
