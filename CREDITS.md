@@ -1,6 +1,10 @@
 # Credits
 
-Grain uses the following third-party assets. Thank you to their creators.
+Grain draws on the following method and third-party assets. Thank you to their creators.
+
+## Goal-Setting Method
+
+- **Harada Method** by Takashi Harada. It inspired how Grain breaks one ambition into pillars and small goals.
 
 ## 3D Models (Sketchfab)
 

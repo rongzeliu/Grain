@@ -463,7 +463,10 @@ function Credits() {
   if (credits.length === 0) return null;
   return (
     <Panel id="credits" title="Credits">
-      <p className="text-sm text-ink-soft">Grain is made with these generously shared assets. Thank you to their creators.</p>
+      <p className="text-sm text-ink-soft">
+        Grain’s approach to goal setting is inspired by the Harada Method, created by Takashi Harada. The app is made with these generously
+        shared assets. Thank you to their creators.
+      </p>
       <div className="mt-6 grid gap-8 md:grid-cols-3">
         {credits.map((g) => (
           <div key={g.group} className="min-w-0">

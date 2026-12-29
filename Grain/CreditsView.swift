@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The third-party assets Grain uses, grouped like CREDITS.md. Opened from Grain ▸ Credits….
+/// The method behind Grain and the third-party assets it uses, grouped like CREDITS.md. Opened from Grain ▸ Credits….
 struct CreditsView: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -19,6 +19,10 @@ struct CreditsView: View {
     }
 
     private static let ccBy = URL(string: "http://creativecommons.org/licenses/by/4.0/")!
+
+    private static let method: [Credit] = [
+        Credit(title: "Harada Method", detail: "by Takashi Harada · Inspired Grain's pillars and small goals", url: nil),
+    ]
 
     private static let models: [Credit] = [
         Credit(title: "Dumbbells", detail: "by IBRA", url: URL(string: "https://skfb.ly/6WW6w")),
@@ -88,7 +92,7 @@ struct CreditsView: View {
             .padding(.top, 20)
             .padding(.bottom, 4)
 
-            Text("Grain is made with these generously shared assets.")
+            Text("Grain is made with these ideas and generously shared assets.")
                 .font(.system(size: 12))
                 .foregroundStyle(GrainUI.ink.opacity(0.55))
                 .padding(.horizontal, 22)
@@ -98,6 +102,8 @@ struct CreditsView: View {
             // Scrolls once the list outgrows the window (the main window can be as short as 560 pt).
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    section("Goal Setting", source: "Method", credits: Self.method)
+                    Hairline()
                     section("3D Models", source: "Sketchfab", credits: Self.models)
                     Hairline()
                     section("3D Models", source: "Printables", credits: Self.printables)

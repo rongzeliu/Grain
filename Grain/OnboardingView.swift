@@ -1701,7 +1701,7 @@ private struct JarOutline: Shape {
 
 // MARK: Slide 3: four concrete pillars
 
-/// The Mandala Chart idea in beats: one ambition, then four pillars around it, then a small real goal in each,
+/// The Harada Method idea (its Mandala chart) in beats: one ambition, then four pillars around it, then a small real goal in each,
 /// then a few extra habits in the corners. Continue zooms into the Fitness pillar, which opens into the picker.
 private struct InspirationSlide: View {
     let zoomingIn: Bool
@@ -1733,7 +1733,7 @@ private struct InspirationSlide: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(beat >= 1 ? 1 : 0)
                     .offset(y: beat >= 1 ? 0 : 6)
-                Text("Inspired by the Mandala chart, a technique from a Japanese educator. It breaks one big ambition into small daily habits. Shohei Ohtani used it to reach the majors.")
+                Text("Inspired by the Harada Method, created by Japanese educator Takashi Harada. It breaks one big ambition into small daily habits. Shohei Ohtani used it to reach the majors.")
                     .font(.system(size: 14))
                     .foregroundStyle(GrainUI.ink.opacity(0.68))
                     .lineSpacing(3)

@@ -2,7 +2,7 @@
 
 A calm, tactile goal tracker for macOS. Your month is a glass jar on a wooden desk: every goal you complete drops a small keepsake into it. When the month ends you seal the jar, and it takes its place on the shelf beside the months before it.
 
-Grain is inspired by the Harada Method and its Mandala chart: one big ambition broken into small weekly and daily habits you can actually keep.
+Grain is inspired by the Harada Method, created by Takashi Harada, and its Mandala chart: one big ambition broken into small weekly and daily habits you can actually keep.
 
 ## Features
 
