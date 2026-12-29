@@ -168,7 +168,7 @@ function Rhythm() {
                 </div>
                 <figcaption className="max-w-[34rem]">
                   <h2 className="text-2xl wrap-anywhere">{clip.title}</h2>
-                  <p className="mt-2 text-ink-soft">{clip.caption}</p>
+                  <p className="mt-2 text-balance text-ink-soft">{clip.caption}</p>
                 </figcaption>
               </figure>
             );
