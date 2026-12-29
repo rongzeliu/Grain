@@ -51,10 +51,12 @@ final class OnDemandSceneView: SCNView {
             self?.sceneIsMoving = moving
             self?.updateRendering()
         }
+        jar.onPrepare = { [weak self] in self?.prepare($0, completionHandler: nil) }
     }
 
     func detach() {
         jar?.onRenderDemandChanged = nil
+        jar?.onPrepare = nil
         jar = nil
         stopObservingWindow()
         resumeSceneIfPausedForHiding()  // the shared scene must never be left paused by a view that's gone

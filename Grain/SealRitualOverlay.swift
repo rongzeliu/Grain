@@ -9,10 +9,11 @@ import QuartzCore
 import SwiftUI
 
 /// Runs the end-of-month seal: zoom in → count up → click to seal (cork pop, matte stars) → the jar floats onto the
-/// shelf with the camera following → the month is archived and a fresh desk jar appears.
+/// shelf with the camera following → the month is archived → the camera stays on the shelf until a click → a fresh
+/// desk jar appears.
 @Observable
 final class SealRitual {
-    enum Phase: Equatable { case idle, zooming, counting, awaitingClick, sealing, flying, archiving, returning }
+    enum Phase: Equatable { case idle, zooming, counting, awaitingClick, sealing, flying, archiving, lingering, returning }
 
     private(set) var phase: Phase = .idle
     /// The number on screen during the count-up.
@@ -67,6 +68,8 @@ final class SealRitual {
         settlePop = true
         try? await Task.sleep(for: .milliseconds(110))
         settlePop = false
+        // Nothing but the slow rays is moving now, so any loading it causes can't be seen
+        if let store { store.jar.readyFlight(month: ArchivedMonth.names(for: store.activeMonthID).label) }
         try? await Task.sleep(for: .milliseconds(160))
         phase = .awaitingClick
     }
@@ -136,7 +139,8 @@ final class SealRitual {
         }
     }
 
-    /// The click: seals the jar, sends it to the shelf, archives the month and comes home.
+    /// The click: seals the jar, sends it to the shelf and archives the month. The camera then stays on the shelf
+    /// until `returnToDesk()`.
     func seal() {
         guard phase == .awaitingClick, let store else { return }
         let jar = store.jar
@@ -151,7 +155,7 @@ final class SealRitual {
             sounds.play(.sealSuccess, volume: 0.6)  // ~3.5 dB under the thwop
             // While the stars drift, the month's label is slapped onto the glass like a sticker.
             try? await Task.sleep(for: .seconds(0.3))
-            jar.applyMonthSticker(ArchivedMonth.names(for: store.activeMonthID).label)
+            jar.applyMonthSticker()
             try? await Task.sleep(for: .seconds(JarSceneController.stickerApproach + JarSceneController.stickerPress))
             sounds.play(.stickerSlap, volume: 0.7)
             try? await Task.sleep(for: .seconds(JarSceneController.stickerSettle + 0.45))  // a beat to read it
@@ -164,19 +168,28 @@ final class SealRitual {
             phase = .archiving
             let month = store.commitSeal()
             jar.revealSealedMonth(month.id)
-            try? await Task.sleep(for: .seconds(JarSceneController.crossfadeDuration + 0.5))  // brief hold on the shelf
+            try? await Task.sleep(for: .seconds(JarSceneController.crossfadeDuration + 0.5))  // a beat before the prompt
+            jar.restOnShelf()
+            phase = .lingering
+        }
+    }
 
-            phase = .returning
-            jar.finishSealRitual()
+    /// The second click: back to the desk and its fresh jar.
+    func returnToDesk() {
+        guard phase == .lingering, let jar = store?.jar else { return }
+        phase = .returning
+        jar.finishSealRitual()
+        Task { [weak self] in
             try? await Task.sleep(for: .seconds(JarSceneController.returnDuration))
             jar.endSealRitual()
-            phase = .idle
+            self?.phase = .idle
         }
     }
 }
 
 /// The ritual's HUD: a large editorial count above the jar and, once it settles, a quiet "Click to seal" below it.
-/// Clicking the prompt or the jar itself seals.
+/// Clicking the prompt or the jar itself seals. Once the jar is on the shelf, "Click to return to desk" waits at the
+/// bottom, and a click anywhere goes back.
 struct SealRitualOverlay: View {
     let ritual: SealRitual
     let jar: JarSceneController
@@ -202,8 +215,17 @@ struct SealRitualOverlay: View {
                     .allowsHitTesting(false)
 
                 if ritual.phase == .awaitingClick {
-                    prompt
+                    prompt("Click to seal") { ritual.seal() }
                         .position(x: center.x, y: center.y + 112)  // just under the count's caption
+                        .transition(.opacity.combined(with: .offset(y: 6)))
+                }
+
+                if ritual.phase == .lingering {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { ritual.returnToDesk() }
+                    prompt("Click to return to desk", glowWidth: 1.6) { ritual.returnToDesk() }
+                        .position(x: proxy.size.width / 2, y: proxy.size.height - 72)
                         .transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }
@@ -246,9 +268,9 @@ struct SealRitualOverlay: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var prompt: some View {
-        Button { ritual.seal() } label: {
-            Text("Click to seal")
+    private func prompt(_ title: LocalizedStringKey, glowWidth: CGFloat = 1, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(GrainUI.ink.opacity(promptHovering ? 0.9 : 0.68))
                 .underline(true, color: GrainUI.ink.opacity(promptHovering ? 0.5 : 0.25))
@@ -256,13 +278,17 @@ struct SealRitualOverlay: View {
                 .padding(.vertical, 8)
                 .background {
                     // Same feathered parchment as the count, just smaller.
-                    // Sized past the label so it reaches zero before any edge.
-                    RadialGradient(stops: [.init(color: Self.parchment.opacity(0.75), location: 0),
-                                           .init(color: Self.parchment.opacity(0.5), location: 0.5),
+                    // Reaches past the label's ends, so it fades to zero before any edge.
+                    // Eases out, so it stays edgeless over the dark shelf wall too.
+                    RadialGradient(stops: [.init(color: Self.parchment.opacity(0.78), location: 0),
+                                           .init(color: Self.parchment.opacity(0.66), location: 0.3),
+                                           .init(color: Self.parchment.opacity(0.36), location: 0.56),
+                                           .init(color: Self.parchment.opacity(0.12), location: 0.78),
+                                           .init(color: Self.parchment.opacity(0.03), location: 0.91),
                                            .init(color: Self.parchment.opacity(0), location: 1)],
                                    center: .center, startRadius: 0, endRadius: 100)
                         .frame(width: 200, height: 200)
-                        .scaleEffect(x: 1, y: 0.32)
+                        .scaleEffect(x: glowWidth, y: 0.4)
                         .allowsHitTesting(false)
                 }
                 .contentShape(Rectangle())

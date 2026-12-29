@@ -103,6 +103,13 @@ final class JarSceneController {
     static let renderTail: Duration = .milliseconds(400)
     /// The desk jar's own glass, cork and rim geometry, set aside while the flying jar wears copies that ease to
     /// the shelf look.
+    /// The sealed jar's own geometries by the original they stand in for, between `prepareFlight` and `readyFlight`.
+    @ObservationIgnored private var flightCopies: [ObjectIdentifier: SCNGeometry] = [:]
+    @ObservationIgnored private var isFlightReady = false
+    /// Loads geometry and materials into the view ahead of their first frame; set by the view.
+    @ObservationIgnored var onPrepare: (([Any]) -> Void)?
+    /// True while the ritual waits on the shelf for a click: nothing moves, so nothing needs drawing.
+    @ObservationIgnored private var isRestingOnShelf = false
     @ObservationIgnored private var flightGeometries: [(node: SCNNode, geometry: SCNGeometry)] = []
     /// Where the flight ends, committed to the model only once it has landed (see `settleFlight`).
     private struct FlightEnd {
@@ -112,6 +119,11 @@ final class JarSceneController {
     @ObservationIgnored private var pendingFlightEnd: FlightEnd?
     /// Jars sealed this session, kept on the shelf as they landed (real keepsakes, sticker and all), by month.
     @ObservationIgnored private var sealedSnapshots: [String: SCNNode] = [:]
+    /// The other shelf jars, by month, as last built for their slot, and the models their keepsakes are made from.
+    @ObservationIgnored private var builtShelfJars: [String: (month: ArchivedMonth, slot: Int, node: SCNNode)] = [:]
+    @ObservationIgnored private var shelfTemplates: [JarItem: SCNNode] = [:]
+    /// The flying jar's keepsakes, noted at takeoff (the active jar's list is emptied there); nil outside a seal.
+    @ObservationIgnored private var flightCharms: [SavedJarItem]?
     private(set) var currentView: CameraView = .desk
     /// True while the jar is held for inspection (physics paused).
     private(set) var isInspecting = false
@@ -764,6 +776,23 @@ final class JarSceneController {
         }
     }
 
+    /// The jar's keepsakes as they rest inside it, relative to the jar itself (so they can be redrawn in its shelf
+    /// jar), for sealing with the month. Keeps the scale of a pile tucked under the cork. Anything not in the jar
+    /// (still above the rim, or fallen out) is left out.
+    func charmsForSealing() -> [SavedJarItem] {
+        if let flightCharms { return flightCharms }
+        let toPivot = jarPivotNode.presentation.simdWorldTransform.inverse
+        let halfHeight = Float(JarLayout.height) / 2, radius = Float(JarLayout.innerRadius)
+        return items.compactMap { item in
+            let isFresh = item.spawnedAt.duration(to: .now) < .milliseconds(500)
+            guard !isFresh else { return nil }
+            let m = toPivot * item.node.presentation.simdWorldTransform
+            let p = m.columns.3
+            guard abs(p.y) < halfHeight, simd_length(SIMD2(p.x, p.z)) < radius else { return nil }
+            return SavedJarItem(id: item.id, item: item.kind.rawValue, worldTransform: m)
+        }
+    }
+
     /// Notifies the owner now and, for changes that set things moving, once more after they settle
     /// (a later change supersedes a pending settle notification).
     private func contentsChanged(settling: Bool) {
@@ -849,18 +878,18 @@ final class JarSceneController {
         let eye = cameraNode.simdPosition
         let ahead = cameraNode.simdWorldFront * simd_distance(deskPose.position, deskPose.target)
         let from = (eye, eye + ahead, cameraNode.camera?.fieldOfView ?? deskPose.fieldOfView)
-        glideDeskCamera(from: from, to: deskPose, duration: animated ? 0.8 : 0)
+        glideCamera(from: from, to: deskPose, duration: animated ? 0.8 : 0)
     }
 
-    private static let deskGlideKey = "camera.deskGlide"
+    private static let glideKey = "camera.glide"
 
-    /// Between the two Desk framings, frame by frame: the eye, the point it looks at and the lens all move together
+    /// Between two framings (the Desk's two, or a landed jar's and the whole shelf), frame by frame: the eye, the point it looks at and the lens all move together
     /// along straight lines (ease in-out), so the jar grows or shrinks in place, its foot steady, instead of dipping
     /// toward the counter as an independently eased turn and lens change would make it.
-    private func glideDeskCamera(from start: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat),
+    private func glideCamera(from start: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat),
                                  to end: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat),
                                  duration: TimeInterval) {
-        cameraNode.removeAction(forKey: Self.deskGlideKey)
+        cameraNode.removeAction(forKey: Self.glideKey)
         guard duration > 0 else {
             moveCamera(to: end, duration: 0)
             return
@@ -875,12 +904,12 @@ final class JarSceneController {
             node.simdOrientation = Self.lookOrientation(from: position, to: target)
             node.camera?.fieldOfView = start.fieldOfView + (end.fieldOfView - start.fieldOfView) * CGFloat(eased)
         }
-        cameraNode.runAction(glide, forKey: Self.deskGlideKey)
+        cameraNode.runAction(glide, forKey: Self.glideKey)
     }
 
     private func moveCamera(to pose: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat),
                             duration: TimeInterval) {
-        cameraNode.removeAction(forKey: Self.deskGlideKey)
+        cameraNode.removeAction(forKey: Self.glideKey)
         keepRendering(for: duration)
         SCNTransaction.begin()
         SCNTransaction.animationDuration = duration
@@ -915,13 +944,39 @@ final class JarSceneController {
         shelfJarsNode.childNodes.forEach { $0.removeFromParentNode() }
         let eye = CameraView.shelf.position
         sealedSnapshots = sealedSnapshots.filter { id, _ in shown.contains { $0.id == id } }
-        let jars = JarSceneProps.makeMonthJars(shown, on: slots, facing: SIMD2(eye.x, eye.z), snapshots: sealedSnapshots)
+        // Jars that haven't changed are put back as they are, so a new one landing costs the others nothing.
+        var ready = sealedSnapshots
+        for (index, month) in shown.enumerated() where ready[month.id] == nil {
+            if let built = builtShelfJars[month.id], built.month == month, built.slot == index { ready[month.id] = built.node }
+        }
+        let jars = JarSceneProps.makeMonthJars(shown, on: slots, facing: SIMD2(eye.x, eye.z), ready: ready) { month in
+            // Mid-ritual the month just archived gets the landed jar itself in the same frame (`revealSealedMonth`).
+            isRitualActive ? nil : ShelfCharms.makeNode(for: month, template: shelfTemplate)
+        }
+        builtShelfJars = [:]
+        for (index, (month, jar)) in zip(shown, jars.childNodes).enumerated() where sealedSnapshots[month.id] == nil {
+            guard let body = jar.childNodes.first, !isRitualActive || ready[month.id] != nil else { continue }
+            builtShelfJars[month.id] = (month, index, body)
+        }
         shelfJarsNode.addChildNode(jars)
         if let selectedMonthID, !shown.contains(where: { $0.id == selectedMonthID }) {
             self.selectedMonthID = nil
         } else if let selectedMonthID {
             setHighlight(selectedMonthID, on: true, animated: false)  // the rebuilt jar starts unlifted
         }
+    }
+
+    /// A keepsake model with the shelf's lifted materials, shared by every shelf jar.
+    private func shelfTemplate(for item: JarItem) -> SCNNode? {
+        if let made = shelfTemplates[item] { return made }
+        guard let template = prototype(for: item)?.template.clone() else { return nil }
+        template.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry?.copy() as? SCNGeometry else { return }
+            geometry.materials = geometry.materials.map { JarSceneProps.liftedForShelf($0) }
+            node.geometry = geometry
+        }
+        shelfTemplates[item] = template
+        return template
     }
 
     /// The month whose shelf jar is under `point` (SwiftUI points, origin top-left, in a view of `size`), in Shelf view.
@@ -1016,8 +1071,9 @@ final class JarSceneController {
     static let flightDuration: TimeInterval = 1.6
     /// The camera's pan from the close-up to the destination slot, within the flight (ease in-out).
     static let flightPanDuration: TimeInterval = 0.8
-    /// With the ritual's 0.5 s beat after it, the camera holds on the landed jar for 0.9 s.
+    /// With the ritual's 0.5 s beat after it, the return prompt appears 0.9 s after landing.
     static let crossfadeDuration: TimeInterval = 0.4
+    static let shelfZoomOutDuration: TimeInterval = 1.4
     static let returnDuration: TimeInterval = 0.8
     /// How far the camera stands from the destination jar when it frames it (the jar and its neighbors in view).
     static let slotFramingDistance: Float = 50
@@ -1051,7 +1107,7 @@ final class JarSceneController {
     func beginSealRitual() -> Bool {
         guard !isRitualActive, !isInspecting else { return false }
         isRitualActive = true
-        cameraNode.removeAction(forKey: Self.deskGlideKey)
+        cameraNode.removeAction(forKey: Self.glideKey)
         keepRendering()
         selectMonth(nil)
         currentView = .desk
@@ -1065,6 +1121,7 @@ final class JarSceneController {
             .runAction(.repeatForever(.rotateBy(x: 0, y: 0, z: 2 * .pi, duration: 60)))
         rays.runAction(.sequence([.wait(duration: 0.45), .fadeOpacity(to: 0.5, duration: 1.1)]))
         ritualRays = rays
+        prepareFlight()
 
         SCNTransaction.begin()
         SCNTransaction.animationDuration = Self.ritualZoomDuration
@@ -1077,6 +1134,65 @@ final class JarSceneController {
         return true
     }
 
+    /// Makes the copies the sealed jar will wear on its way to the shelf, looking exactly as it does now, and has the
+    /// view load them in the background while the camera moves in: one per keepsake model, shared by every keepsake
+    /// of that kind, plus the glass and cork. The shop's jar finish stays on the desk jar's originals.
+    private func prepareFlight() {
+        flightCopies = [:]
+        isFlightReady = false
+        func copy(_ geometry: SCNGeometry, isItem: Bool) {
+            guard flightCopies[ObjectIdentifier(geometry)] == nil, let copy = geometry.copy() as? SCNGeometry else { return }
+            copy.materials = geometry.materials.map { material in
+                let own = material.copy() as! SCNMaterial
+                if isItem {
+                    own.emission.contents = material.diffuse.contents
+                    own.emission.intensity = 0
+                }
+                return own
+            }
+            flightCopies[ObjectIdentifier(geometry)] = copy
+        }
+        for item in items { item.node.enumerateHierarchy { node, _ in node.geometry.map { copy($0, isItem: true) } } }
+        for root in [jarPivotNode, corkLidNode] {
+            root.enumerateHierarchy { node, _ in
+                guard Self.flightPartNames.contains(node.name ?? "") else { return }
+                node.geometry.map { copy($0, isItem: false) }
+            }
+        }
+        onPrepare?(Array(flightCopies.values))
+    }
+
+    /// Swaps those copies in and adds the flight fill's light (dark until takeoff). Nothing changes on screen; done
+    /// while the ritual waits for the click, so the takeoff itself has nothing left to load.
+    func readyFlight(month: String) {
+        guard isRitualActive, !isFlightReady else { return }
+        isFlightReady = true
+        jarPivotNode.addChildNode(makeSticker(month))
+        flightLighting = []
+        flightGeometries = []
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        for root in corkLidNode.parent === jarPivotNode ? [jarPivotNode] : [jarPivotNode, corkLidNode] {
+            root.enumerateHierarchy { node, _ in
+                joinFlight(node)
+                guard let geometry = node.geometry, let copy = flightCopies[ObjectIdentifier(geometry)] else { return }
+                if Self.flightPartNames.contains(node.name ?? "") { flightGeometries.append((node, geometry)) }
+                node.geometry = copy
+            }
+        }
+        SCNTransaction.commit()
+        flightCopies = [:]
+        onPrepare?([shelfJarsNode])  // out of view since the close-up; loaded again before the flight shows it
+    }
+
+    private static let flightPartNames: Set<String> = ["jar", "corkLid", "cork.brassRim"]
+
+    /// Lets the flight fill (the shelf fill's twin) reach a node, so it can brighten to the shelf jars' look on the way.
+    private func joinFlight(_ node: SCNNode) {
+        flightLighting.append((node, node.categoryBitMask, node.castsShadow))
+        node.categoryBitMask |= Self.flightLightCategory
+    }
+
     /// Screen rect of the jar during the ritual (for "click the jar to seal").
     func ritualJarScreenRect(in size: CGSize) -> CGRect? {
         isRitualActive ? jarScreenRect(in: size) : nil
@@ -1086,6 +1202,7 @@ final class JarSceneController {
     /// with a tiny settle), bursts matte stars off the rim as it lands, and fades the rays away.
     func sealJarWithCork() {
         guard isRitualActive else { return }
+        onPrepare?([shelfJarsNode])  // once more, in case the click was long in coming
         freezeContents()
         tuckContentsUnderCork()
         pullBackForStars()
@@ -1139,10 +1256,10 @@ final class JarSceneController {
     static let minimumTuckScale: Float = 0.55
     @ObservationIgnored private var contentsNode: SCNNode?
 
-    var corkBottomClearanceY: Float {
-        Float(JarLayout.sealedCorkY - JarLayout.corkHeight / 2 - JarLayout.height / 2) - Self.corkClearanceMargin
+    static var corkBottomClearanceY: Float {
+        Float(JarLayout.sealedCorkY - JarLayout.corkHeight / 2 - JarLayout.height / 2) - corkClearanceMargin
     }
-    private var jarFloorY: Float { Float(JarLayout.baseThickness - JarLayout.height / 2) }
+    static var jarFloorY: Float { Float(JarLayout.baseThickness - JarLayout.height / 2) }
 
     /// A month of keepsakes: once the jar holds this many, completions earn overflow coins instead of drops.
     static let itemCapacity = 75
@@ -1154,7 +1271,7 @@ final class JarSceneController {
     var isFull: Bool {
         if items.count >= Self.itemCapacity { return true }
         guard let top = pileTopInJar(settledOnly: true) else { return false }
-        return top >= corkBottomClearanceY
+        return top >= Self.corkBottomClearanceY
     }
 
     /// Highest point of the keepsakes in pivot coordinates (from their bounding boxes, so it errs high).
@@ -1182,7 +1299,7 @@ final class JarSceneController {
         guard !keepsakes.isEmpty else { return }
         let container = SCNNode()
         container.name = "jarContents"
-        container.simdPosition = SIMD3(0, jarFloorY, 0)
+        container.simdPosition = SIMD3(0, Self.jarFloorY, 0)
         jarPivotNode.addChildNode(container)
         for node in keepsakes {
             let world = node.simdWorldTransform
@@ -1192,8 +1309,8 @@ final class JarSceneController {
         }
         contentsNode = container
 
-        guard let pileTop = pileTopInJar(), pileTop > corkBottomClearanceY else { return }
-        let scale = max(Self.minimumTuckScale, (corkBottomClearanceY - jarFloorY) / (pileTop - jarFloorY))
+        guard let pileTop = pileTopInJar(), pileTop > Self.corkBottomClearanceY else { return }
+        let scale = max(Self.minimumTuckScale, (Self.corkBottomClearanceY - Self.jarFloorY) / (pileTop - Self.jarFloorY))
         let tuck = SCNAction.scale(to: CGFloat(scale), duration: Self.corkPopDuration)
         tuck.timingMode = .easeOut
         container.runAction(tuck)
@@ -1243,30 +1360,36 @@ final class JarSceneController {
         }
     }
 
-    /// Stage 2b: the month's kraft label is slapped onto the front of the glass like a sticker. It drifts in
-    /// from just in front of the jar, a little large and tilted, presses flat onto the glass with a tiny squash,
-    /// and settles. It rides with the jar from then on.
-    func applyMonthSticker(_ month: String) {
-        guard isRitualActive else { return }
-        jarPivotNode.childNode(withName: "ritual.sticker", recursively: false)?.removeFromParentNode()
-        let radius = Float(JarLayout.outerRadius + 0.05)
-        let labelY = Float(JarLayout.labelY - JarLayout.height / 2)  // pivot coordinates: origin at the jar's middle
+    /// The middle of the label on the front of the glass, in pivot coordinates (origin at the jar's middle).
+    private static var stickerPosition: SIMD3<Float> {
+        SIMD3(0, Float(JarLayout.labelY - JarLayout.height / 2), Float(JarLayout.outerRadius + 0.05))
+    }
 
+    /// The month's label, in place on the glass but too faint to see: drawn, so it's loaded by the time it's slapped on.
+    private func makeSticker(_ month: String) -> SCNNode {
         // The holder's origin is the label's center on the glass, so it can tilt and squash about that point.
         let holder = SCNNode()
         holder.name = "ritual.sticker"
         let label = JarSceneProps.makeMonthLabel(month)
-        label.simdPosition = SIMD3(0, 0, -radius)
+        label.simdPosition = SIMD3(0, 0, -Self.stickerPosition.z)
         holder.addChildNode(label)
         holder.castsShadow = false
         label.castsShadow = false
+        holder.simdPosition = Self.stickerPosition
+        holder.opacity = 0.002
+        return holder
+    }
 
-        let onGlass = SIMD3<Float>(0, labelY, radius)
+    /// Stage 2b: the month's kraft label is slapped onto the front of the glass like a sticker. It drifts in
+    /// from just in front of the jar, a little large and tilted, presses flat onto the glass with a tiny squash,
+    /// and settles. It rides with the jar from then on.
+    func applyMonthSticker() {
+        guard isRitualActive, let holder = jarPivotNode.childNode(withName: "ritual.sticker", recursively: false) else { return }
+        let onGlass = Self.stickerPosition
         holder.simdPosition = onGlass + SIMD3(0, 1.6, 6)
         holder.simdScale = SIMD3(repeating: 1.22)
         holder.simdEulerAngles = SIMD3(-0.32, 0.18, -0.2)
         holder.opacity = 0
-        jarPivotNode.addChildNode(holder)
 
         let pressDuration = Self.stickerPress, settleDuration = Self.stickerSettle  // plain values for the render-thread blocks
         let approach = SCNAction.group([
@@ -1316,32 +1439,6 @@ final class JarSceneController {
         jarPivotNode.addChildNode(corkLidNode)
         corkLidNode.simdWorldTransform = corkWorld
 
-        // Lit by the flight fill (the shelf fill's twin, dark for now), so it can brighten to the shelf jars' look
-        // on the way and match the copy that replaces it on landing.
-        flightLighting = []
-        jarPivotNode.enumerateHierarchy { node, _ in
-            flightLighting.append((node, node.categoryBitMask, node.castsShadow))
-            node.categoryBitMask |= Self.flightLightCategory
-        }
-
-        // Its own copies of the glass, cork and keepsake materials, starting exactly as they are: the shop's jar
-        // finish stays on the desk jar's originals, which come back with the fresh jar.
-        flightGeometries = []
-        jarPivotNode.enumerateHierarchy { node, _ in
-            guard let geometry = node.geometry, let copy = geometry.copy() as? SCNGeometry else { return }
-            let isItem = node.parentChain.contains { $0.name?.hasPrefix("jarItem.") == true }
-            guard isItem || ["jar", "corkLid", "cork.brassRim"].contains(node.name ?? "") else { return }
-            copy.materials = geometry.materials.map { material in
-                let own = material.copy() as! SCNMaterial
-                if isItem {
-                    own.emission.contents = material.diffuse.contents
-                    own.emission.intensity = 0
-                }
-                return own
-            }
-            if !isItem { flightGeometries.append((node, geometry)) }
-            node.geometry = copy
-        }
         SCNTransaction.commit()
 
         // Over the flight: the shelf fill comes up, the shelf glass and keepsake lift ease in, and the jar's shadow
@@ -1368,6 +1465,7 @@ final class JarSceneController {
         SCNTransaction.commit()
 
         // The contents are archived with the month: the active jar is logically empty from now on.
+        flightCharms = charmsForSealing()
         sealedItemNodes = items.map(\.node)
         items.removeAll()
         heldBodies.removeAll()
@@ -1512,24 +1610,9 @@ final class JarSceneController {
         let snapshot = jarPivotNode.clone()
         snapshot.name = "sealedJar"
         snapshot.removeAllAnimations()
-        // The real keepsakes (their models' meshes sit anywhere under each item node) go dim behind glass under
-        // the shelf's soft fill; lift them like the minis, on copies so the desk's shared materials stay as they are.
-        for item in snapshot.childNodes where item.name?.hasPrefix("jarItem.") == true {
-            item.enumerateHierarchy { node, _ in
-                guard let geometry = node.geometry?.copy() as? SCNGeometry else { return }
-                geometry.materials = geometry.materials.map { JarSceneProps.liftedForShelf($0) }
-                node.geometry = geometry
-            }
-        }
         snapshot.enumerateHierarchy { node, _ in
-            // Its own glass, cork and rim: later shop changes to the active jar must not reach sealed history.
-            if ["jar", "corkLid", "cork.brassRim"].contains(node.name ?? ""), let geometry = node.geometry?.copy() as? SCNGeometry {
-                geometry.materials = geometry.materials.map { $0.copy() as! SCNMaterial }
-                for glass in geometry.materials where glass.name?.hasPrefix("jar.glass") == true {
-                    JarSceneProps.useShelfGlass(glass)  // rougher on the shelf: no hard streak over the label
-                }
-                node.geometry = geometry
-            }
+            // Its glass, cork and keepsakes are the flight's own copies, already in their shelf look, so they're kept as
+            // they are: nothing new to load, and later shop changes to the desk jar can't reach sealed history.
             node.physicsBody = nil
             node.removeAllActions()
             node.castsShadow = false
@@ -1544,9 +1627,10 @@ final class JarSceneController {
         jarPivotNode.opacity = 0
     }
 
-    /// Stage 4b: a fresh, empty desk jar with its cork back on the desk, physics on again, and the camera gliding
-    /// home to the Desk view. Call `endSealRitual()` once the glide has finished.
-    func finishSealRitual() {
+    /// Between 4a and 4b: the camera eases out from the landed jar to the Shelf view and stays there for as long as the
+    /// user likes. Meanwhile the desk gets
+    /// its fresh, empty jar, with the cork back beside it and physics on again, all loaded for the way back.
+    func restOnShelf() {
         settleFlight()
         for entry in flightGeometries { entry.node.geometry = entry.geometry }
         flightGeometries = []
@@ -1555,6 +1639,7 @@ final class JarSceneController {
             node.removeFromParentNode()
         }
         sealedItemNodes = []
+        flightCharms = nil
         contentsNode?.removeFromParentNode()
         contentsNode = nil
 
@@ -1578,12 +1663,26 @@ final class JarSceneController {
         jarPivotNode.simdEulerAngles = .zero
         jarPivotNode.enumerateChildNodes { node, _ in node.physicsBody?.resetTransform() }
         scene.physicsWorld.speed = 1
-
-        // Both fade in at the desk while the camera travels back to it.
+        // Both fade in as the view widens (its edge can take in the desk), so they're simply there on the way back.
         for node in [jarPivotNode, corkLidNode] {
             node.opacity = 0
-            node.runAction(.sequence([.wait(duration: Self.returnDuration * 0.35), .fadeIn(duration: Self.returnDuration * 0.6)]))
+            node.runAction(.fadeIn(duration: Self.returnDuration * 0.6))
         }
+        onPrepare?([scene])
+        isRestingOnShelf = true
+
+        let eye = cameraNode.simdPosition, shelf = CameraView.shelf
+        let ahead = cameraNode.simdWorldFront * simd_distance(shelf.position, shelf.target)
+        glideCamera(from: (eye, eye + ahead, cameraNode.camera?.fieldOfView ?? Self.ritualFieldOfView),
+                    to: (shelf.position, shelf.target, shelf.fieldOfView), duration: Self.shelfZoomOutDuration)
+    }
+
+    /// Stage 4b: the camera glides home to the Desk view and its fresh jar. Call `endSealRitual()` once
+    /// the glide has finished.
+    func finishSealRitual() {
+        isRestingOnShelf = false
+        keepRendering()
+        cameraNode.removeAction(forKey: Self.glideKey)  // a click mid-zoom turns back from wherever it is
 
         cameraNode.removeAllAnimations()
         let desk = deskPose  // back to whichever Desk framing is current (focus mode's, if the sidebar is hidden)
@@ -1593,7 +1692,7 @@ final class JarSceneController {
         cameraNode.simdPosition = desk.position
         cameraNode.simdOrientation = Self.lookOrientation(from: desk.position, to: desk.target)
         cameraNode.camera?.fieldOfView = desk.fieldOfView
-        windowLight?.shadowColor = Self.windowShadowColor  // the fresh jar's shadow returns as it fades in
+        windowLight?.shadowColor = Self.windowShadowColor  // the fresh jar's shadow returns
         SCNTransaction.commit()
         currentView = .desk
     }
@@ -1899,7 +1998,7 @@ final class JarSceneController {
             while true {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self else { return }
-                let busy = self.isRitualActive || self.isInspecting || self.hasLiveBodies || ContinuousClock.now < self.renderAwakeUntil
+                let busy = (self.isRitualActive && !self.isRestingOnShelf) || self.isInspecting || self.hasLiveBodies || ContinuousClock.now < self.renderAwakeUntil
                 if !busy {
                     self.setRenderDemand(false)
                     self.renderIdleWatchRunning = false

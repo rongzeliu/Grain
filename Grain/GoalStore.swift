@@ -224,8 +224,12 @@ nonisolated struct ArchivedMonth: Codable, Identifiable, Equatable {
     private(set) var jarStyle: String
     /// When it was sealed (nil for jars sealed before this was kept).
     private(set) var sealedAt: Date?
+    /// The keepsakes as they lay in the jar, posed relative to the jar's middle. nil when they weren't kept (sealed
+    /// before this existed, or more than one jar went into the month): the shelf then lays out a pile from `beads`.
+    private(set) var charms: [SavedJarItem]?
 
-    init(id: String, entries: [CompletedLogEntry], jarStyle: String = Self.defaultJarStyle, sealedAt: Date? = nil) {
+    init(id: String, entries: [CompletedLogEntry], jarStyle: String = Self.defaultJarStyle, sealedAt: Date? = nil,
+         charms: [SavedJarItem]? = nil) {
         self.id = id
         let names = Self.names(for: id)
         label = names.label
@@ -235,6 +239,7 @@ nonisolated struct ArchivedMonth: Codable, Identifiable, Equatable {
         total = entries.count
         self.jarStyle = jarStyle
         self.sealedAt = sealedAt
+        self.charms = charms
     }
 
     /// Sealing more into the same month (the dev shortcut's mid-month seal, then the real one): the snapshot is
@@ -245,6 +250,7 @@ nonisolated struct ArchivedMonth: Codable, Identifiable, Equatable {
         total = entries.count
         self.jarStyle = jarStyle
         sealedAt = date
+        charms = nil  // two piles can't share one jar
     }
 
     static let defaultJarStyle = "jar.clear"
@@ -268,7 +274,7 @@ nonisolated struct ArchivedMonth: Codable, Identifiable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, label, fullTitle, entries, beads, total, jarStyle, sealedAt
+        case id, label, fullTitle, entries, beads, total, jarStyle, sealedAt, charms
     }
 
     /// Jars sealed before snapshots were kept have only their entries (which nothing has changed since they
@@ -284,6 +290,7 @@ nonisolated struct ArchivedMonth: Codable, Identifiable, Equatable {
         total = try c.decodeIfPresent(Int.self, forKey: .total) ?? entries.count
         jarStyle = try c.decodeIfPresent(String.self, forKey: .jarStyle) ?? Self.defaultJarStyle
         sealedAt = try c.decodeIfPresent(Date.self, forKey: .sealedAt)
+        charms = try c.decodeIfPresent([SavedJarItem].self, forKey: .charms)
     }
 
     /// "DEC" and "December 2026" for "2026-12", in the user's language.
@@ -826,7 +833,8 @@ final class GoalStore {
         if let index = archivedMonths.firstIndex(where: { $0.id == id }) {
             archivedMonths[index].seal(more: activeMonthEntries, jarStyle: style, at: now())
         } else {
-            archivedMonths.append(ArchivedMonth(id: id, entries: activeMonthEntries, jarStyle: style, sealedAt: now()))
+            archivedMonths.append(ArchivedMonth(id: id, entries: activeMonthEntries, jarStyle: style, sealedAt: now(),
+                                                charms: jar.charmsForSealing()))
             archivedMonths.sort { $0.id < $1.id }
         }
         let sealed = archivedMonths.first { $0.id == id }!

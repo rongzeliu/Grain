@@ -167,7 +167,7 @@ enum ModelLibrary {
         return result
     }
 
-    private static func positions(of geometry: SCNGeometry) -> [SIMD3<Float>] {
+    static func positions(of geometry: SCNGeometry) -> [SIMD3<Float>] {
         guard let source = geometry.sources(for: .vertex).first,
               source.usesFloatComponents,
               source.componentsPerVector >= 3 else { return [] }
@@ -200,6 +200,22 @@ enum ModelLibrary {
             }
         }
         return result
+    }
+
+    /// A triangle element's corners as indices into the vertex positions, three per triangle (empty for any other
+    /// primitive). USD models index positions, normals and UVs separately; positions are the first channel.
+    static func vertexIndices(of element: SCNGeometryElement) -> [Int] {
+        guard element.primitiveType == .triangles, element.bytesPerIndex == 2 || element.bytesPerIndex == 4 else { return [] }
+        let size = element.bytesPerIndex, corners = element.primitiveCount * 3
+        let step = element.hasInterleavedIndicesChannels ? max(element.indicesChannelCount, 1) : 1
+        return element.data.withUnsafeBytes { raw in
+            guard corners > 0, raw.count >= ((corners - 1) * step + 1) * size else { return [] }
+            return (0..<corners).map { corner in
+                let offset = corner * step * size
+                return size == 2 ? Int(raw.loadUnaligned(fromByteOffset: offset, as: UInt16.self))
+                                 : Int(raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+            }
+        }
     }
 
     // MARK: - Collision hull

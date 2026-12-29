@@ -290,20 +290,16 @@ enum JarSceneProps {
     /// Shelf jars are named `monthJar.<yyyy-MM>`, so a click can be traced back to its month.
     static let monthJarPrefix = "monthJar."
 
-    /// At most this many mini keepsakes fit in a shelf jar; bigger months are shown in proportion.
-    static let maxMiniKeepsakes = 14
-
     /// One sealed jar per archived month on the shelf slots in order: a copy of the desk jar at
-    /// `JarLayout.shelfScale`, its label turned toward `viewer` (a point on the xz plane), holding mini keepsakes in
-    /// proportion to how many goals of each pillar the month logged. Everything comes from the month's sealed
-    /// snapshot (its charm counts and their colors, and the glass and cork it was sealed in), never from the live
-    /// goals or today's shop choice. A month in `snapshots` (a jar sealed this session, with its real keepsakes)
-    /// uses that node instead.
+    /// `JarLayout.shelfScale`, its label turned toward `viewer` (a point on the xz plane), holding the node
+    /// `charms` gives for it (its keepsakes, see `ShelfCharms`). Everything comes from the month's sealed snapshot
+    /// (its charms, and the glass and cork it was sealed in), never from the live goals or today's shop choice. A
+    /// month in `ready` (a jar sealed this session, or already built) uses that node instead.
     static func makeMonthJars(_ months: [ArchivedMonth], on slots: [SIMD3<Float>], facing viewer: SIMD2<Float>,
-                              snapshots: [String: SCNNode] = [:]) -> SCNNode {
+                              ready: [String: SCNNode] = [:],
+                              charms: (ArchivedMonth) -> SCNNode?) -> SCNNode {
         let group = SCNNode()
         group.name = "monthJars"
-        let shape = JarLayout.active
         let shared = jarGeometry(segments: 72)
         // One glass geometry per look the shelf's jars were sealed in.
         var geometries: [String: SCNGeometry] = [:]
@@ -328,9 +324,9 @@ enum JarSceneProps {
             jar.simdPosition = slot
             group.addChildNode(jar)
 
-            if let snapshot = snapshots[month.id] {
-                snapshot.removeFromParentNode()
-                jar.addChildNode(snapshot)
+            if let made = ready[month.id] {
+                made.removeFromParentNode()
+                jar.addChildNode(made)
                 continue
             }
             // Built at desk size in its own node, then scaled; the label faces +z, so the body turns to the viewer.
@@ -344,7 +340,11 @@ enum JarSceneProps {
             lid.position = SCNVector3(0, JarLayout.sealedCorkY, 0)
             if month.jarStyle == "jar.brassCork" { lid.addChildNode(makeBrassRim()) }
             body.addChildNode(lid)
-            addMiniKeepsakes(for: month, to: body, shape: shape)
+            if let contents = charms(month) {
+                contents.removeFromParentNode()
+                contents.position = SCNVector3(0, JarLayout.height / 2, 0)  // from the jar's middle to its base
+                body.addChildNode(contents)
+            }
             let label = makeMonthLabel(month.label)
             label.position = SCNVector3(0, JarLayout.labelY, 0)
             body.addChildNode(label)
@@ -370,81 +370,6 @@ enum JarSceneProps {
         let node = SCNNode(geometry: curvedLabel(radius: JarLayout.outerRadius + 0.05, arc: 1.27, height: 5, month: month))
         node.name = "monthLabel"
         return node
-    }
-
-    /// How many minis each pillar gets: proportional to its count (largest remainder), at least one per pillar
-    /// that has entries, never more than `maxMiniKeepsakes` in total.
-    static func miniCounts(for counts: [Pillar: Int]) -> [(Pillar, Int)] {
-        let present = Pillar.allCases.filter { counts[$0, default: 0] > 0 }
-        let total = present.reduce(0) { $0 + counts[$1, default: 0] }
-        guard total > 0 else { return [] }
-        if total <= maxMiniKeepsakes { return present.map { ($0, counts[$0, default: 0]) } }
-        let slots = max(maxMiniKeepsakes, present.count)
-        let spare = slots - present.count  // one each is guaranteed
-        var shares = present.map { pillar -> (Pillar, Int, Double) in
-            let exact = Double(counts[pillar, default: 0]) / Double(total) * Double(spare)
-            return (pillar, 1 + Int(exact), exact - exact.rounded(.down))
-        }
-        var leftover = slots - shares.reduce(0) { $0 + $1.1 }
-        for index in shares.indices.sorted(by: { shares[$0].2 > shares[$1].2 }) where leftover > 0 {
-            shares[index].1 += 1
-            leftover -= 1
-        }
-        return shares.map { ($0.0, $0.1) }
-    }
-
-    /// Minis stacked in loose rings on the jar floor: a chamfered block for Projects, a ball for Fitness,
-    /// a flat slab (a little book) for Academic, a short drum for Creative. Placement is seeded by the month,
-    /// so a jar looks the same every launch.
-    private static func addMiniKeepsakes(for month: ArchivedMonth, to jar: SCNNode, shape: JarShape) {
-        var minis: [Pillar] = []
-        for (pillar, count) in miniCounts(for: month.pillarCounts) { minis += Array(repeating: pillar, count: count) }
-        // Each pillar in the color it was sealed with.
-        var colors: [Pillar: NSColor] = [:]
-        for bead in month.beads { if let hex = bead.color { colors[bead.pillar] = color(hex: hex) } }
-        var rng = SplitMix64(seed: month.id.unicodeScalars.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1.value)) &* 1099511628211 })
-        minis.shuffle(using: &rng)
-        let perLayer = 5
-        let size: CGFloat = 3.1
-        for (index, pillar) in minis.enumerated() {
-            let layer = index / perLayer, slot = index % perLayer
-            let geometry: SCNGeometry = switch pillar {
-            case .projects: SCNBox(width: size, height: size, length: size, chamferRadius: size * 0.14)
-            case .fitness: SCNSphere(radius: size * 0.5)
-            case .academic: SCNBox(width: size * 1.15, height: size * 0.45, length: size * 0.85, chamferRadius: size * 0.06)
-            case .creative: SCNCylinder(radius: size * 0.48, height: size * 0.7)
-            }
-            geometry.materials = [miniMaterial(for: pillar, color: colors[pillar])]
-            let mini = SCNNode(geometry: geometry)
-            let angle = CGFloat(slot) / CGFloat(perLayer) * 2 * .pi + CGFloat(layer) * 0.63 + CGFloat.random(in: -0.2...0.2, using: &rng)
-            let radius = min(shape.innerRadius - size * 0.62, 3.4) * CGFloat.random(in: 0.75...1, using: &rng)
-            mini.position = SCNVector3(radius * cos(angle), shape.baseThickness + size * 0.5 + CGFloat(layer) * size * 0.88,
-                                       radius * sin(angle))
-            mini.eulerAngles = SCNVector3(CGFloat.random(in: -0.25...0.25, using: &rng), CGFloat.random(in: 0...(.pi), using: &rng),
-                                          CGFloat.random(in: -0.25...0.25, using: &rng))
-            jar.addChildNode(mini)
-        }
-    }
-
-    /// Shelf minis are small and far away, behind glass, under a soft fill: on plain matte they read as dark grey
-    /// lumps. A touch more saturation and brightness, a little lower roughness for shape, and a faint lift from
-    /// their own color (well short of a glow, like the cork's) keep each pillar's color recognizable.
-    private static func miniMaterial(for pillar: Pillar, color sealed: NSColor? = nil) -> SCNMaterial {
-        let original = sealed ?? pillar.nsColor
-        let base = original.usingColorSpace(.sRGB) ?? original
-        let color = NSColor(hue: base.hueComponent, saturation: min(1, base.saturationComponent * 1.18),
-                            brightness: min(1, base.brightnessComponent * 1.1), alpha: 1)
-        let material = matte(color, name: "monthJar.mini.\(pillar.rawValue)", roughness: 0.7)
-        material.emission.contents = color
-        material.emission.intensity = 0.28
-        return material
-    }
-
-    /// "#RRGGBB" as an sRGB color (nil if it isn't one).
-    static func color(hex: String) -> NSColor? {
-        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
-        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
-        return srgb(value)
     }
 
     /// The brass rim of the Brass-Rimmed Cork, for a cork of `JarLayout.corkRadius` centered on its own origin.
