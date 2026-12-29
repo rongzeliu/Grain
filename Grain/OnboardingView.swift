@@ -1972,6 +1972,9 @@ private struct GoalsSlide: View {
     @State private var openPicker: UUID?
     /// The entrance, one thing at a time: 1 the title, 2 the goal row(s), 3 adding another.
     @State private var stage = 0
+    /// Something broad to break down, and the mold it opens.
+    @State private var vagueText = ""
+    @State private var breakdown: GoalMoldView.Request?
     static let entranceDuration = 0.3 + 0.75 + 0.6 + 0.5
 
     static let maxGoals = 8
@@ -1988,7 +1991,31 @@ private struct GoalsSlide: View {
             }
             .opacity(stage >= 1 ? 1 : 0)
             .offset(y: stage >= 1 ? 0 : 6)
-            .padding(.bottom, 32)
+            .padding(.bottom, 24)
+
+            // The same mold as the sidebar's "Break down a goal": a first go at making something vague concrete.
+            HStack(spacing: 12) {
+                TextField("", text: $vagueText)
+                    .textFieldStyle(.plain)
+                    .paperPlaceholder("Something vague, like “read more”", isShown: vagueText.isEmpty)
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(GrainUI.ink)
+                    .onSubmit(breakDown)
+                    .accessibilityLabel("A vague goal to break down")
+                TextLink(title: "Break it down →", size: 13, action: breakDown)
+                    .disabled(goals.count >= Self.maxGoals)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GrainUI.ink.opacity(0.04))
+            }
+            .opacity(stage >= 2 ? (goals.count >= Self.maxGoals ? 0.4 : 1) : 0)
+            .offset(y: stage >= 2 ? 0 : 6)
+            .padding(.bottom, 20)
+            .sheet(item: $breakdown) { request in
+                GoalMoldView(request: request, onSave: take)
+            }
 
             VStack(spacing: 0) {
                 OnboardingHairline()
@@ -2048,6 +2075,21 @@ private struct GoalsSlide: View {
         goal.isSelected = true
         withAnimation(.easeOut(duration: 0.25)) { goals.append(goal) }
         if goal.title.isEmpty { focusedGoal = goal.id }
+    }
+
+    private func breakDown() {
+        guard goals.count < Self.maxGoals else { return }
+        breakdown = .init(text: vagueText, moldKey: GoalMold.matching(vagueText)?.id)
+    }
+
+    /// The shaped goal joins the list, or takes the place of the suggested starter if nobody has touched it.
+    private func take(_ shaped: ShapedGoal) {
+        let goal = GoalStore.StarterGoal(title: shaped.title, pillar: shaped.pillar, target: shaped.target,
+                                         firstStep: shaped.firstStep)
+        vagueText = ""
+        withAnimation(.easeOut(duration: 0.25)) {
+            if goals == Array(GoalStore.starterTemplates.prefix(1)) { goals = [goal] } else { goals.append(goal) }
+        }
     }
 
     private func remove(_ id: UUID) {
@@ -2386,7 +2428,7 @@ private struct SpotlightTour: View {
                     ? "Tick a goal in Today and watch it drop into the jar."
                     : "Add a goal here, then tick it. Watch it drop into the jar.")
         case 2:
-            return ("Daily tasks", "You can also add your own daily tasks anytime.")
+            return ("Daily tasks", "Quick add takes a small task anytime. For something vague, Break down a goal is right beside it.")
         case 3:
             if isOnShelf { return ("Your shelf", "Every sealed month stands here. Press ⌘1 to head back to the desk.") }
             return ("Desk and Shelf", "Click Shelf, or press ⌘2, to see where sealed months go.")
@@ -2575,7 +2617,7 @@ private struct FinaleCard: View {
 
 // MARK: - Shared pieces
 
-private struct PrimaryButton: View {
+struct PrimaryButton: View {
     let title: String
     var compact = false
     let action: () -> Void

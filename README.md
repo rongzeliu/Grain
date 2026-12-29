@@ -7,6 +7,7 @@ Grain is inspired by the Harada Method, created by Takashi Harada, and its Manda
 ## Features
 
 - **Today and Week goals.** Daily tasks and weekly goals with a times-per-week target. Weeks run Monday to Sunday and reset on their own; changing a target never undoes what you already did.
+- **Vague goals made concrete.** Type "Read more" and a quiet hint offers a size, like "Read 15 pages". **Break down a goal** turns something broad into one small weekly step with two short questions. It's plain word matching on your Mac: no AI service, no network.
 - **Monthly glass jars.** Each completion drops a charm in the color of its pillar (Projects, Fitness, Academic, Creative) and settles with real physics.
 - **Sealed jars on the shelf.** Sealing freezes the month as an immutable snapshot. Click a shelf jar to see its tasks by pillar in one bar and a grouped list of what you did, with how many times.
 - **A small shop.** Earn coins by keeping your goals and spend them on desk finishes, jar styles and seasonal window views.

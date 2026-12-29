@@ -14,6 +14,7 @@ struct GoalsSidebarView: View {
     /// The shop drawer's state; the drawer itself is mounted by the parent, behind this panel's right edge.
     @Binding var showsShop: Bool
     @Environment(\.undoManager) private var undoManager
+    @State private var listHeight: CGFloat = 0
 
     static let width: CGFloat = 272
 
@@ -91,11 +92,14 @@ struct GoalsSidebarView: View {
 
             Hairline()
 
-            // Sized to its rows until it runs out of room, then it scrolls.
-            ViewThatFits(in: .vertical) {
-                list
-                ScrollView { list }.scrollIndicators(.automatic)
+            // Sized to its rows until it runs out of room, then it scrolls. (One scroll view throughout: swapping
+            // between a plain and a scrolling list would reset a half-typed goal when the vagueness hint grows the row.)
+            ScrollView {
+                list.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { listHeight = $0 }
             }
+            .scrollIndicators(.automatic)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: listHeight)
 
             if let deleted = store.lastDeleted {
                 UndoStrip(title: deleted.title) { store.undoLastDelete() }
@@ -397,7 +401,7 @@ private struct DeleteButton: View {
     }
 }
 
-private struct Checkbox: View {
+struct Checkbox: View {
     let isOn: Bool
     let color: Color
 
@@ -525,8 +529,8 @@ struct GoalDraft {
     var completed: Bool
 }
 
-/// "+ Add goal" that opens in place: a title field and the 2×2 pillar grid, plus (Week) a target and the days it
-/// shows up in Today. Enter adds and stays open for the next one; ⇧Enter in Today adds it already done;
+/// "+ Quick add" that opens in place: a title field and the 2×2 pillar grid, plus (Week) a target and the days it
+/// shows up in Today. "Break down a goal" sits beside it, and a vague title gets a quiet hint that leads there too. Enter adds and stays open for the next one; ⇧Enter in Today adds it already done;
 /// Escape (or leaving it empty) closes it.
 private struct AddGoalRow: View {
     enum Kind { case today, week }
@@ -540,6 +544,9 @@ private struct AddGoalRow: View {
     @State private var pillar: Pillar = .projects
     @State private var days: Set<Int> = []
     @State private var target = 3
+    /// The pillar was chosen by hand, so picking a reword leaves it alone.
+    @State private var pickedPillar = false
+    @State private var breakdown: GoalMoldView.Request?
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -562,7 +569,14 @@ private struct AddGoalRow: View {
                             commit(completed: kind == .today && shift)
                         }
                         .onExitCommand(perform: close)
-                    PillarPicker(selection: $pillar)
+                    VagueGoalNudge(text: title) { reword, suggested in
+                        title = reword
+                        if let suggested, !pickedPillar { pillar = suggested }
+                        isFocused = true
+                    } onBreakDown: { key in
+                        breakdown = .init(text: title, moldKey: key, pillar: pillar)
+                    }
+                    PillarPicker(selection: Binding(get: { pillar }, set: { pillar = $0; pickedPillar = true }))
                     switch kind {
                     case .today:
                         Text("↵ add  ·  ⇧↵ log as done")
@@ -589,20 +603,31 @@ private struct AddGoalRow: View {
                 .padding(.vertical, 10)
                 .transition(.opacity)
             } else {
-                Button {
-                    isAdding = true
-                    isFocused = true
-                } label: {
-                    Label("Add goal", systemImage: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(GrainUI.ink.opacity(0.45))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                HStack(spacing: 0) {
+                    Button {
+                        isAdding = true
+                        isFocused = true
+                    } label: {
+                        Label("Quick add", systemImage: "plus")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(GrainUI.ink.opacity(0.45))
+                            .padding(.leading, 14)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    TextLink(title: "Break down a goal", size: 12) { breakdown = .init(pillar: pillar) }
+                        .help("Turn something broad into a small weekly goal")
+                        .padding(.trailing, 14)
                 }
-                .buttonStyle(.plain)
                 .modifier(RowHover())
+            }
+        }
+        .sheet(item: $breakdown) { request in
+            GoalMoldView(request: request) { goal in
+                store.add(goal)
+                close()  // what was typed has become the new goal
             }
         }
         .onChange(of: isFocused) { _, focused in
@@ -621,11 +646,13 @@ private struct AddGoalRow: View {
         onAdd(GoalDraft(title: title, pillar: pillar, days: days, target: target, completed: completed))
         title = ""
         days = []  // a schedule is a deliberate choice per goal; the pillar carries over for quick entry
+        pickedPillar = false
         isFocused = true
     }
 
     private func close() {
         title = ""
+        pickedPillar = false
         isFocused = false
         isAdding = false
     }

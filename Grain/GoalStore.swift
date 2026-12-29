@@ -687,6 +687,8 @@ final class GoalStore {
         var pillar: Pillar
         var target: Int
         var isSelected = true
+        /// A one-off task to add to Today with it (from "Break down a goal").
+        var firstStep: String?
     }
 
     /// Recurring weekly starters, one small concrete goal per pillar, each "any day" (it shows in Today until the
@@ -701,7 +703,7 @@ final class GoalStore {
     /// Adds the chosen starters (selected, with a title) as recurring weekly goals, in order.
     func addStarterGoals(_ goals: [StarterGoal]) {
         for goal in goals where goal.isSelected {
-            addWeekly(title: goal.title, pillar: goal.pillar, target: goal.target)
+            add(ShapedGoal(title: goal.title, pillar: goal.pillar, target: goal.target, firstStep: goal.firstStep))
         }
     }
 
@@ -892,9 +894,10 @@ final class GoalStore {
     // MARK: - New month
 
     /// A new month has begun (the last one sealed, or it was empty) and the weekly goals haven't been looked at
-    /// for it yet: the desk offers to keep or edit them. Never blocks anything, and never touches the shelf.
+    /// for it yet: the desk offers to keep or edit them, or to break down a new one (with no weekly goals, only
+    /// that). Never blocks anything, and never touches the shelf.
     var needsGoalReview: Bool {
-        hasCompletedOnboarding && !weekly.isEmpty && !needsMonthSeal && goalsReviewedMonthID != activeMonthID
+        hasCompletedOnboarding && !needsMonthSeal && goalsReviewedMonthID != activeMonthID
     }
 
     /// The weekly goals were kept as they are, or opened to edit, for the active month.

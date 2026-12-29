@@ -20,6 +20,8 @@ struct ContentView: View {
     /// In focus mode, the pointer has been still for a while: the remaining controls fade away.
     @State private var pointerIdle = false
     @State private var idleTimer: Task<Void, Never>?
+    /// "Break down a new goal", opened from the new month's card.
+    @State private var breakdown: GoalMoldView.Request?
     private var jar: JarSceneController { store.jar }
 
     /// Focus mode on the desk with nothing going on: the corner controls step out of the way until the pointer moves.
@@ -71,13 +73,14 @@ struct ContentView: View {
             }
 
             if store.needsGoalReview, jar.currentView == .desk, !ritual.isActive {
-                NewMonthCard(monthName: store.activeMonthName,
+                NewMonthCard(monthName: store.activeMonthName, hasGoals: !store.weekly.isEmpty,
                              onKeep: { store.markGoalsReviewed() },
                              onEdit: {
                                  sidebarCollapsed = false
                                  sidebarTab = .week
                                  store.markGoalsReviewed()
-                             })
+                             },
+                             onBreakDown: { breakdown = .init() })
                     .padding(.bottom, 92)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
@@ -113,6 +116,13 @@ struct ContentView: View {
             }
         }
         .environment(coinFlights)
+        // Existing goals stay as they are; the card only leaves once a goal was actually added.
+        .sheet(item: $breakdown) { request in
+            GoalMoldView(request: request) { goal in
+                store.add(goal)
+                store.markGoalsReviewed()
+            }
+        }
         // Any pointer movement brings the controls back; in focus mode they rest again after a few still seconds.
         .onContinuousHover { _ in noteActivity() }
         .animation(.easeInOut(duration: 0.8), value: chromeResting)
@@ -228,12 +238,15 @@ private struct SealButton: View {
     }
 }
 
-/// A new month on the desk: keep the weekly goals as they are, or open the Week tab to change them. Small and
+/// A new month on the desk: keep the weekly goals as they are, open the Week tab to change them, or break down a
+/// new one alongside them. Small and
 /// above the jar counter, so nothing waits on it; the shelf's sealed jars are never touched by either choice.
 private struct NewMonthCard: View {
     let monthName: String
+    let hasGoals: Bool
     let onKeep: () -> Void
     let onEdit: () -> Void
+    let onBreakDown: () -> Void
 
     var body: some View {
         HStack(spacing: 16) {
@@ -241,13 +254,19 @@ private struct NewMonthCard: View {
                 Text("A fresh jar for \(monthName)")
                     .font(.system(size: 14, weight: .regular, design: .serif))
                     .foregroundStyle(GrainUI.ink.opacity(0.88))
-                Text("Keep your weekly goals, or change them for the month?")
+                Text(hasGoals ? "Keep your weekly goals, or change them for the month?" : "Start with something small this month?")
                     .font(.system(size: 11.5))
                     .foregroundStyle(GrainUI.ink.opacity(0.55))
+                TextLink(title: "+ Break down a new goal", size: 11.5, action: onBreakDown)
+                    .padding(.top, 3)
             }
             HStack(spacing: 8) {
-                CardButton(title: "Edit goals", prominent: false, action: onEdit)
-                CardButton(title: "Keep", prominent: true, action: onKeep)
+                if hasGoals {
+                    CardButton(title: "Edit goals", prominent: false, action: onEdit)
+                    CardButton(title: "Keep", prominent: true, action: onKeep)
+                } else {
+                    CardButton(title: "Not now", prominent: false, action: onKeep)
+                }
             }
         }
         .padding(.leading, 18)
