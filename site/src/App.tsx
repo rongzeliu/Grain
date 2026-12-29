@@ -282,7 +282,7 @@ function Install() {
 }
 
 function Questions() {
-  const { contact } = content;
+  const { contact, version } = content;
   return (
     <section id="contact" className={`${PAGE} pb-20 lg:pb-28`}>
       <div className="grid gap-x-16 gap-y-10 border-t border-line pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-baseline">
@@ -294,7 +294,7 @@ function Questions() {
           </Question>
           <Question ask="Is there an iPhone version?">No. Grain is only for the Mac, and it doesn’t sync between Macs.</Question>
           <Question ask="How do I update?">
-            Grain 1.0 doesn’t update itself. New versions are posted on <Out href={contact.releases}>GitHub Releases</Out>. Replace the
+            Grain {version} doesn’t update itself. New versions are posted on <Out href={contact.releases}>GitHub Releases</Out>. Replace the
             old app with the new one and your jars stay, because they’re stored separately.
           </Question>
           <Question ask="How do I back up my jars?">
@@ -387,7 +387,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
 }
 
 function Privacy() {
-  const { contact } = content;
+  const { contact, version } = content;
   return (
     <Panel id="privacy" title="Privacy">
       <dl className="grid gap-8 text-sm md:grid-cols-3">
@@ -411,7 +411,7 @@ function Privacy() {
         </div>
       </dl>
       <p className="mt-8 text-sm text-ink-muted">
-        Applies to Grain 1.0. Effective December 2026. Questions? Email Robin Liu at{" "}
+        Applies to Grain {version}. Effective December 2026. Questions? Email Robin Liu at{" "}
         <a href={`mailto:${contact.email}`} className={`${LINK} wrap-anywhere`}>{contact.email}</a>.
       </p>
     </Panel>

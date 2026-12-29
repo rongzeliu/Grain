@@ -4,12 +4,12 @@
  *  GitHub release asset once the repo is public). Unset, it serves site/public/Grain.zip from this site. */
 export const DOWNLOAD_URL: string = import.meta.env.VITE_DOWNLOAD_URL || "/Grain.zip";
 
-export const VERSION = "1.0";
-export const DOWNLOAD_SIZE = "28\u00a0MB";
+export const VERSION = "1.1";
+export const DOWNLOAD_SIZE = "30\u00a0MB";
 export const REQUIREMENTS = "macOS\u00a015 or later (Apple\u00a0silicon or Intel)";
 export const PRICE = "Free";
 /** Of Grain.zip, as `shasum -a 256` prints it. Update it with every release. */
-export const DOWNLOAD_SHA256 = "e9ba77a44e138f22adcae7db7889a4fbaf4a1e13ea5648474033124a2d16b120";
+export const DOWNLOAD_SHA256 = "2305fb129081c7aacccac49f58a5040feb6cc8e79626fa90346a267106c5d993";
 
 export const CONTACT = {
   email: "rongzeliu00@gmail.com",
