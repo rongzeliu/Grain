@@ -9,6 +9,7 @@ export function stressContent(c: Content): Content {
   switch (current()) {
     case "worst":
       return {
+        looks: c.looks && { ...c.looks, title: "Schreibtischoberflächen, Gläser und Fensteraussichten", caption: "Erledigte Ziele bringen Münzen, die du für Schreibtischoberflächen, Gläser und jahreszeitliche Fensteraussichten ausgeben kannst" },
         version: "v1.10.3-beta.2",
         size: "1,284.5 MB",
         requirements: "macOS 15.0 Sequoia oder neuer (Apple Silicon und Intel, 64-Bit)",
@@ -28,9 +29,9 @@ export function stressContent(c: Content): Content {
         ],
       };
     case "one":
-      return { ...c, clips: [week], credits: c.credits.slice(1, 2) };
+      return { ...c, clips: [week], looks: null, credits: c.credits.slice(1, 2) };
     case "empty":
-      return { ...c, clips: [], credits: [] };
+      return { ...c, clips: [], looks: null, credits: [] };
     default:
       return c;
   }

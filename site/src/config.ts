@@ -21,7 +21,15 @@ export type Still = {
 };
 
 /** One moment of the app: a screenshot, replaced by a recording as soon as `video` exists in public/demo/. */
-export type Clip = { video: string; webm?: string; title: string; caption: string; still: Still };
+export type Clip = {
+  video: string;
+  webm?: string;
+  title: string;
+  caption: string;
+  still: Still;
+  /** The recording's own shape, when it differs from the screenshot's, so the frame never cuts its edges off. */
+  recorded?: { width: number; height: number };
+};
 
 export const HERO_CLIP: Clip = {
   video: "/demo/hero.mp4",
@@ -36,6 +44,7 @@ export const HERO_CLIP: Clip = {
     alt: "Grain's desk view: today's goals in the sidebar, a glass jar partly filled with small charms, and three sealed jars on the shelf",
     narrow: { webp: "/screenshots/hero-desk-narrow.webp", width: 812, height: 728 },
   },
+  recorded: { width: 1100, height: 728 },
 };
 
 export const CLIPS: Clip[] = [
@@ -67,6 +76,21 @@ export const CLIPS: Clip[] = [
     },
   },
 ];
+
+/** Sits in its own row under CLIPS, with its words beside it. */
+export const LOOKS_CLIP: Clip = {
+  video: "/demo/desk-pan.mp4",
+  webm: "/demo/desk-pan.webm",
+  title: "Different desks and windows",
+  caption: "Finishing goals earns coins. Spend them on a new desk, a different jar or another view out the window.",
+  still: {
+    src: "/screenshots/desk-looks.png",
+    webp: "/screenshots/desk-looks-1100.webp 1100w, /screenshots/desk-looks.webp 2200w",
+    width: 1100,
+    height: 728,
+    alt: "Grain's desk in warm oak with a summer garden outside the window; the recording goes on to dark walnut in autumn, then cedar and a green felt mat in winter",
+  },
+};
 
 /** Mirrors CREDITS.md and the in-app Grain > Credits. */
 export const CREDITS: { group: string; items: { name: string; by?: string; url?: string; note?: string }[] }[] = [

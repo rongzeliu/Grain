@@ -86,7 +86,7 @@ function Hero() {
 
 /** The week and the month, side by side at the same height: each column is as wide as its picture's shape. */
 function Rhythm() {
-  const { clips } = content;
+  const { clips, looks } = content;
   const [open, setOpen] = useState<Clip | null>(null);
   // Closing puts focus back on the card it came from (a new button by then, since the slot replaced the old one).
   const cards = useRef(new Map<Clip, HTMLButtonElement>());
@@ -101,15 +101,22 @@ function Rhythm() {
     <section id="features" className={`${PAGE} pb-20 lg:pb-28`}>
       {clips.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-16 lg:grid-cols-(--columns)" style={{ "--columns": columns } as CSSProperties}>
-          {clips.map((clip) => {
+          {[...clips, ...(looks ? [looks] : [])].map((clip) => {
             const tall = clip.still.height > clip.still.width;
+            const layout =
+              clip === looks
+                ? // Its own row on the same columns: words under the first picture, video under the second.
+                  "grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:mt-4 lg:grid-cols-subgrid lg:items-center lg:*:first:order-last"
+                : tall
+                  ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start"
+                  : "grid grid-cols-[minmax(0,1fr)] content-start gap-6";
             const frame = <Frame clip={clip} sizes={tall ? "360px" : "(min-width: 1152px) 716px, calc(100vw - 48px)"} />;
             return (
-              <figure key={clip.video} className={tall ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start" : "grid grid-cols-[minmax(0,1fr)] content-start gap-6"}>
+              <figure key={clip.video} className={layout}>
                 <div className={tall ? "w-full max-w-[360px]" : undefined}>
                   {open === clip ? (
                     // While open, the frame lives in the lightbox; an empty slot keeps the page still.
-                    <div className={`rounded-xl bg-fold ${ASPECT}`} style={shape(clip.still)} />
+                    <div className={`rounded-xl bg-fold ${ASPECT}`} style={shape(clip)} />
                   ) : (
                     <button
                       type="button"
@@ -385,7 +392,8 @@ function Footer() {
 const hasRecording = (clip: Clip) => recordings.includes(clip.video) || (!!clip.webm && recordings.includes(clip.webm));
 /** The picture's shape, which on a phone is that of its closer crop. Goes with `shape`. */
 const ASPECT = "w-full aspect-(--narrow) sm:aspect-(--wide)";
-const shape = (still: Still) => {
+const shape = (clip: Clip) => {
+  const still: Pick<Still, "width" | "height" | "narrow"> = { ...clip.still, ...(hasRecording(clip) && clip.recorded) };
   const narrow = still.narrow ?? still;
   return { "--narrow": `${narrow.width} / ${narrow.height}`, "--wide": `${still.width} / ${still.height}` } as CSSProperties;
 };
@@ -397,7 +405,7 @@ function Frame({ clip, sizes, eager = false }: { clip: Clip; sizes: string; eage
   const [missing, setMissing] = useState(false);
   const reducedMotion = useMedia(REDUCED_MOTION);
   return (
-    <div className={`relative overflow-hidden rounded-xl bg-fold shadow-window ${ASPECT}`} style={shape(still)}>
+    <div className={`relative overflow-hidden rounded-xl bg-fold shadow-window ${ASPECT}`} style={shape(clip)}>
       {hasRecording(clip) && !broken ? (
         <video
           className="absolute inset-0 size-full object-cover object-left"
