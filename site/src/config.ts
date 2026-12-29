@@ -146,12 +146,10 @@ export const CREDITS: { group: string; items: { name: string; by?: string; url?:
   {
     group: "Textures (Poly Haven)",
     items: [
-      { name: "Beige Wall 001", by: "Dimitrios Savva and Rico Cilliers", url: "https://polyhaven.com/a/beige_wall_001", note: "CC0" },
-      { name: "Chinese Cedar Bark", by: "Charlotte Baglioni", url: "https://polyhaven.com/a/chinese_cedar_bark", note: "CC0" },
+      { name: "Beige Wall 001", by: "Dimitrios Savva and Rico Cilliers", url: "https://polyhaven.com/a/beige_wall_001", note: "CC0, the walls" },
+      { name: "Chinese Cedar Bark", by: "Charlotte Baglioni", url: "https://polyhaven.com/a/chinese_cedar_bark", note: "CC0, the coaster’s rim" },
       { name: "Curly Teddy Natural", by: "Rico Cilliers and colormass", url: "https://polyhaven.com/a/curly_teddy_natural", note: "CC0, the felt mat" },
-      { name: "Dark Wood", by: "Dario Barresi, Dimitrios Savva and Rico Cilliers", url: "https://polyhaven.com/a/dark_wood", note: "CC0" },
-      { name: "Oak Veneer 04", by: "Jenelle van Heerden", url: "https://polyhaven.com/a/oak_veneer_04", note: "CC0" },
-      { name: "Plastered Wall", by: "Amal Kumar", url: "https://polyhaven.com/a/plastered_wall", note: "CC0" },
+      { name: "Oak Veneer 04", by: "Jenelle van Heerden", url: "https://polyhaven.com/a/oak_veneer_04", note: "CC0, the desk, shelves and window" },
     ],
   },
   {

@@ -38,11 +38,12 @@ Grain uses the following third-party assets. Thank you to their creators.
 All licensed CC0.
 
 - **"Beige Wall 001"** by Dimitrios Savva and Rico Cilliers — https://polyhaven.com/a/beige_wall_001
+  Modified: tinted off-white and baked into the walls.
 - **"Chinese Cedar Bark"** by Charlotte Baglioni — https://polyhaven.com/a/chinese_cedar_bark
+  Modified: baked into the coaster's rim.
 - **"Curly Teddy Natural"** by Rico Cilliers (processing) and colormass (photography) — https://polyhaven.com/a/curly_teddy_natural
   Licensed CC0. Modified: tinted forest green and resized for the Forest Felt desk mat (`scripts/make_felt_texture.py`).
-- **"Dark Wood"** by Dario Barresi, Dimitrios Savva and Rico Cilliers — https://polyhaven.com/a/dark_wood
 - **"Oak Veneer 04"** by Jenelle van Heerden — https://polyhaven.com/a/oak_veneer_04
-- **"Plastered Wall"** by Amal Kumar — https://polyhaven.com/a/plastered_wall
+  Modified: tinted and baked into the desk, shelves and window.
 
 These credits also appear in the app under **Grain ▸ Credits…**.

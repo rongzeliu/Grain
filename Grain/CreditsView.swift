@@ -40,8 +40,14 @@ struct CreditsView: View {
     ]
 
     private static let textures: [Credit] = [
+        Credit(title: "Beige Wall 001", detail: "by Dimitrios Savva and Rico Cilliers · Walls · CC0",
+               url: URL(string: "https://polyhaven.com/a/beige_wall_001")),
+        Credit(title: "Chinese Cedar Bark", detail: "by Charlotte Baglioni · Coaster rim · CC0",
+               url: URL(string: "https://polyhaven.com/a/chinese_cedar_bark")),
         Credit(title: "Curly Teddy Natural", detail: "by Rico Cilliers and colormass · Forest felt mat · CC0",
                url: URL(string: "https://polyhaven.com/a/curly_teddy_natural")),
+        Credit(title: "Oak Veneer 04", detail: "by Jenelle van Heerden · Desk, shelves and window · CC0",
+               url: URL(string: "https://polyhaven.com/a/oak_veneer_04")),
     ]
 
     private static let sounds: [Credit] = [
