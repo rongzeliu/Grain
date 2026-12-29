@@ -62,6 +62,14 @@ export const HERO_CLIP: Clip = {
   recorded: { width: 1100, height: 728 },
 };
 
+/** The played example beside these steps is in Breakdown.tsx; there are always four. */
+export type Breakdown = { title: string; steps: string[] };
+
+export const BREAKDOWN: Breakdown = {
+  title: "Turn a vague goal into a small step",
+  steps: ["Start with something vague", "Say what one session is", "Choose how often", "Tick it off"],
+};
+
 export const CLIPS: Clip[] = [
   {
     video: "/demo/week.mp4",

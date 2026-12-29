@@ -1,6 +1,7 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import recordings from "virtual:recordings";
+import { Breakdown } from "./Breakdown";
 import { DOWNLOAD_URL, type Clip, type Still } from "./config";
 import { content } from "./content";
 import { Looks } from "./Looks";
@@ -80,8 +81,8 @@ function Hero() {
             A glass jar for the goals you actually keep
           </h1>
           <p className="mt-5 max-w-[41rem] text-lg text-ink-soft">
-            Grain is a goal tracker for your Mac. Pick a few things to do each day or week, and every time you finish one, a small charm
-            drops into a glass jar on your desk. At the end of the month you seal the jar and put it on the shelf.
+            Grain is a goal tracker for your Mac. It helps you turn “read more” into something you can finish, like 15 pages. Every time
+            you do, a small charm drops into a glass jar on your desk. At the end of the month you seal the jar and put it on the shelf.
           </p>
         </div>
         <div className="flex flex-col items-start gap-3 text-sm text-ink-soft">
@@ -119,7 +120,7 @@ function Hero() {
 
 /** The week and the month, side by side at the same height: each column is as wide as its picture's shape. */
 function Rhythm() {
-  const { clips, looks } = content;
+  const { breakdown, clips, looks } = content;
   const [open, setOpen] = useState<Clip | null>(null);
   // Closing puts focus back on the card it came from (a new button by then, since the slot replaced the old one).
   const cards = useRef(new Map<Clip, HTMLButtonElement>());
@@ -132,6 +133,7 @@ function Rhythm() {
   const columns = clips.map(({ still }) => `minmax(0, ${(still.width / still.height).toFixed(4)}fr)`).join(" ");
   return (
     <section id="features" className={`${PAGE} pb-20 lg:pb-28`}>
+      <Breakdown copy={breakdown} reducedMotion={reducedMotion} />
       {clips.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-16 lg:grid-cols-(--columns)" style={{ "--columns": columns } as CSSProperties}>
           {clips.map((clip) => {
@@ -184,7 +186,7 @@ function Rhythm() {
       <div className={`border-t border-line pt-12 ${clips.length > 0 ? "mt-20 lg:mt-24" : ""}`}>
         <p className="max-w-[44rem] text-xl text-balance">
           Grain has no account, no analytics, and no tracking.{" "}
-          <span className="text-ink-soft">Your goals and jars live in a single file on your Mac.</span>
+          <span className="text-ink-soft">Your goals and jars live in a single file on your Mac, and the hints about vague goals are worked out there too.</span>
         </p>
       </div>
     </section>
@@ -399,7 +401,7 @@ function Privacy() {
           <dt className="font-semibold">Stored locally</dt>
           <dd className="mt-2 text-ink-soft">
             Your goals, weekly progress and sealed jars are saved on your Mac, in <Code>state.json</Code> inside Grain’s app sandbox container.
-            Nothing leaves your device.
+            Nothing leaves your device. Spotting a vague goal is simple word matching inside the app, with no AI service involved.
           </dd>
         </div>
         <div>

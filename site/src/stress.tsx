@@ -9,6 +9,7 @@ export function stressContent(c: Content): Content {
   switch (current()) {
     case "worst":
       return {
+        breakdown: { title: "Aus einem vagen Vorsatz einen kleinen Schritt machen", steps: ["Regelmäßige Benachrichtigungseinstellungen aufräumen und wiederholen", "J", "Geschwindigkeitsbegrenzungsübungen", "Abhaken"] },
         looks: c.looks && { ...c.looks, title: "Schreibtischoberflächen, Gläser und Fensteraussichten", caption: "Erledigte Ziele bringen Münzen, die du für Schreibtischoberflächen, Gläser und jahreszeitliche Fensteraussichten ausgeben kannst" },
         price: "Kostenlos für alle",
         sha256: c.sha256,
