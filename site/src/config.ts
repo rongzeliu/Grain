@@ -94,20 +94,40 @@ export const CLIPS: Clip[] = [
   },
 ];
 
+/** One look of the desk, with the names the shop uses. All are shot from the same spot. */
+export type Look = { name: string; src: string; srcSet: string; alt: string };
+export type Looks = { title: string; caption: string; items: Look[] };
+
 /** Sits in its own row under CLIPS, with its words beside it. */
-export const LOOKS_CLIP: Clip = {
-  video: "/demo/desk-pan.mp4",
-  webm: "/demo/desk-pan.webm",
-  poster: "/demo/desk-pan-poster.webp",
+export const LOOKS: Looks = {
   title: "Different desks and windows",
   caption: "Finishing goals earns coins. Spend them on a new desk, a different jar or another view out the window.",
-  still: {
-    src: "/screenshots/desk-looks.png",
-    webp: "/screenshots/desk-looks-1100.webp 1100w, /screenshots/desk-looks.webp 2200w",
-    width: 1100,
-    height: 728,
-    alt: "Grain’s desk in warm oak with a summer garden outside the window; the recording goes on to dark walnut in autumn, then cedar and a green felt mat in winter",
-  },
+  items: [
+    {
+      name: "Warm Oak, Golden Summer",
+      src: "/looks/oak-summer.webp",
+      srcSet: "/looks/oak-summer-1100.webp 1100w, /looks/oak-summer.webp 2200w",
+      alt: "Grain’s desk in light oak, with a green summer garden outside the window",
+    },
+    {
+      name: "Dark Walnut, Crisp Autumn",
+      src: "/looks/walnut-autumn.webp",
+      srcSet: "/looks/walnut-autumn-1100.webp 1100w, /looks/walnut-autumn.webp 2200w",
+      alt: "The same desk in dark walnut, with an orange autumn tree outside",
+    },
+    {
+      name: "Matte Cedar, Winter Snow",
+      src: "/looks/cedar-winter.webp",
+      srcSet: "/looks/cedar-winter-1100.webp 1100w, /looks/cedar-winter.webp 2200w",
+      alt: "The same desk in red cedar, with snow and a lit tree outside",
+    },
+    {
+      name: "Forest Felt Mat, Winter Snow",
+      src: "/looks/felt-winter.webp",
+      srcSet: "/looks/felt-winter-1100.webp 1100w, /looks/felt-winter.webp 2200w",
+      alt: "The same desk with a green felt mat under the jar, and snow outside",
+    },
+  ],
 };
 
 /** Mirrors CREDITS.md and the in-app Grain > Credits. */
@@ -124,9 +144,14 @@ export const CREDITS: { group: string; items: { name: string; by?: string; url?:
     ],
   },
   {
-    group: "Textures",
+    group: "Textures (Poly Haven)",
     items: [
+      { name: "Beige Wall 001", by: "Dimitrios Savva and Rico Cilliers", url: "https://polyhaven.com/a/beige_wall_001", note: "CC0" },
+      { name: "Chinese Cedar Bark", by: "Charlotte Baglioni", url: "https://polyhaven.com/a/chinese_cedar_bark", note: "CC0" },
       { name: "Curly Teddy Natural", by: "Rico Cilliers and colormass", url: "https://polyhaven.com/a/curly_teddy_natural", note: "CC0, the felt mat" },
+      { name: "Dark Wood", by: "Dario Barresi, Dimitrios Savva and Rico Cilliers", url: "https://polyhaven.com/a/dark_wood", note: "CC0" },
+      { name: "Oak Veneer 04", by: "Jenelle van Heerden", url: "https://polyhaven.com/a/oak_veneer_04", note: "CC0" },
+      { name: "Plastered Wall", by: "Amal Kumar", url: "https://polyhaven.com/a/plastered_wall", note: "CC0" },
     ],
   },
   {

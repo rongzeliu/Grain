@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import recordings from "virtual:recordings";
 import { DOWNLOAD_URL, type Clip, type Still } from "./config";
 import { content } from "./content";
+import { Looks } from "./Looks";
 import { SETTLE } from "./physics";
 import { StressSwitch } from "./stress";
 
@@ -133,15 +134,11 @@ function Rhythm() {
     <section id="features" className={`${PAGE} pb-20 lg:pb-28`}>
       {clips.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-16 lg:grid-cols-(--columns)" style={{ "--columns": columns } as CSSProperties}>
-          {[...clips, ...(looks ? [looks] : [])].map((clip) => {
+          {clips.map((clip) => {
             const tall = clip.still.height > clip.still.width;
-            const layout =
-              clip === looks
-                ? // Its own row on the same columns: words under the first picture, video under the second.
-                  "grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:mt-4 lg:grid-cols-subgrid lg:items-center lg:*:first:order-last"
-                : tall
-                  ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start"
-                  : "grid grid-cols-[minmax(0,1fr)] content-start gap-6";
+            const layout = tall
+              ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start"
+              : "grid grid-cols-[minmax(0,1fr)] content-start gap-6";
             const frame = <Frame clip={clip} sizes={tall ? "360px" : "(min-width: 1152px) 716px, calc(100vw - 48px)"} />;
             return (
               <figure key={clip.video} className={layout}>
@@ -174,6 +171,13 @@ function Rhythm() {
               </figure>
             );
           })}
+          {looks && (
+            // Its own row on the same columns: words under the first picture, looks under the second.
+            <Looks
+              looks={looks}
+              className="grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:mt-4 lg:grid-cols-subgrid lg:items-center lg:*:first:order-last"
+            />
+          )}
         </div>
       )}
       <Lightbox clip={open} onClose={() => setOpen(null)} />
