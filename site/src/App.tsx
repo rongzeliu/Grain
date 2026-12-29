@@ -7,10 +7,14 @@ import { SETTLE } from "./physics";
 import { StressSwitch } from "./stress";
 
 const QUARANTINE_COMMAND = "xattr -cr /Applications/Grain.app";
+const DATA_FOLDER = "~/Library/Containers/robinliu.Grain/Data/Library/Application Support/Grain";
 
 /** One column for the whole page, so every section starts on the same line. */
 const PAGE = "mx-auto w-full max-w-[1152px] px-6";
+const TOUCH = "(pointer: coarse)";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const PRIMARY =
+  "press inline-flex items-center gap-3 rounded-[10px] bg-forest px-5 py-3 text-base font-medium text-parchment hover:bg-forest-deep";
 const LINK = "underline decoration-ink/30 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink";
 
 export default function App() {
@@ -21,7 +25,9 @@ export default function App() {
         <Hero />
         <Rhythm />
         <Install />
+        <Questions />
         <Privacy />
+        <Security />
         <Credits />
       </main>
       <Footer />
@@ -32,6 +38,8 @@ export default function App() {
 
 function Header() {
   const scrolled = useScrolledPast(8);
+  const touch = useMedia(TOUCH);
+  const send = useSendToMac();
   return (
     <header
       className={`sticky top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
@@ -45,8 +53,14 @@ function Header() {
         </a>
         <nav className="flex items-center gap-4 text-sm text-ink-soft sm:gap-6">
           <a href="#features" className="py-3 transition-colors hover:text-ink max-[374px]:hidden">Features</a>
-          <a href="#install" className="py-3 transition-colors hover:text-ink">Install</a>
-          <a href={DOWNLOAD_URL} download className="press py-3 font-medium text-forest hover:text-forest-deep">Download</a>
+          <a href="#contact" className="py-3 transition-colors hover:text-ink">Help</a>
+          {touch ? (
+            <button type="button" onClick={send.run} className="press py-3 font-medium text-forest">
+              <span aria-live="polite">{send.copied ? "Copied" : "Share"}</span>
+            </button>
+          ) : (
+            <a href={DOWNLOAD_URL} download className="press py-3 font-medium text-forest hover:text-forest-deep">Download</a>
+          )}
         </nav>
       </div>
     </header>
@@ -54,30 +68,48 @@ function Header() {
 }
 
 function Hero() {
-  const { hero, version, size, requirements } = content;
+  const { hero, version, size, requirements, price } = content;
+  const touch = useMedia(TOUCH);
+  const send = useSendToMac();
   return (
     <section className={`${PAGE} pt-10 pb-20 sm:pt-14 lg:pb-28`}>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-end lg:gap-16">
-        <h1 className="max-w-[13em] text-[2.5rem] leading-[1.08] tracking-[-0.01em] sm:text-6xl sm:leading-[1.05]">
-          A glass jar for the goals you actually keep
-        </h1>
-        <div className="flex flex-col items-start gap-3 text-sm text-ink-soft">
-          <a
-            href={DOWNLOAD_URL}
-            download
-            className="press inline-flex items-center gap-3 rounded-[10px] bg-forest px-5 py-3 text-base font-medium text-parchment hover:bg-forest-deep"
-          >
-            <DownloadIcon />
-            Download {version} for macOS
-          </a>
-          <p>
-            {requirements}, {size} zip.{" "}
-            <a href="#install" className={`${LINK} whitespace-nowrap`}>How to install</a>
+        <div>
+          <h1 className="max-w-[13em] text-5xl sm:text-6xl">
+            A glass jar for the goals you actually keep
+          </h1>
+          <p className="mt-5 max-w-[41rem] text-lg text-ink-soft">
+            Grain is a goal tracker for your Mac. Pick a few things to do each day or week, and every time you finish one, a small charm
+            drops into a glass jar on your desk. At the end of the month you seal the jar and put it on the shelf.
           </p>
+        </div>
+        <div className="flex flex-col items-start gap-3 text-sm text-ink-soft">
+          {touch ? (
+            <button type="button" onClick={send.run} className={PRIMARY}>
+              <ShareIcon />
+              <span aria-live="polite">{send.copied ? "Link copied" : "Send to your Mac"}</span>
+            </button>
+          ) : (
+            <a href={DOWNLOAD_URL} download className={PRIMARY}>
+              <DownloadIcon />
+              Download for Mac
+            </a>
+          )}
+          {touch ? (
+            <p>
+              {price}. Requires a Mac with {requirements}. You can also{" "}
+              <a href={DOWNLOAD_URL} download className={LINK}>download the {size} zip</a> here.
+            </p>
+          ) : (
+            <p>
+              {price}. Version {version}, {size}. Requires {requirements}.{" "}
+              <a href="#install" className={`${LINK} whitespace-nowrap`}>How to install</a>
+            </p>
+          )}
         </div>
       </div>
       <figure className="mt-10 sm:mt-12">
-        <Frame clip={hero} eager sizes="(min-width: 1152px) 1104px, calc(100vw - 48px)" />
+        <Frame clip={hero} eager playable sizes="(min-width: 1152px) 1104px, calc(100vw - 48px)" />
         <figcaption className="mt-4 text-sm text-ink-soft">{hero.caption}</figcaption>
       </figure>
     </section>
@@ -136,8 +168,8 @@ function Rhythm() {
                   )}
                 </div>
                 <figcaption className="max-w-[34rem]">
-                  <h2 className="text-2xl leading-snug wrap-anywhere">{clip.title}</h2>
-                  <p className="mt-2 leading-relaxed text-ink-soft">{clip.caption}</p>
+                  <h2 className="text-2xl wrap-anywhere">{clip.title}</h2>
+                  <p className="mt-2 text-ink-soft">{clip.caption}</p>
                 </figcaption>
               </figure>
             );
@@ -146,7 +178,7 @@ function Rhythm() {
       )}
       <Lightbox clip={open} onClose={() => setOpen(null)} />
       <div className={`border-t border-line pt-12 ${clips.length > 0 ? "mt-20 lg:mt-24" : ""}`}>
-        <p className="max-w-[44rem] text-xl leading-relaxed text-balance">
+        <p className="max-w-[44rem] text-xl text-balance">
           Grain has no account, no analytics, and no tracking.{" "}
           <span className="text-ink-soft">Your goals and jars live in a single file on your Mac.</span>
         </p>
@@ -197,7 +229,7 @@ function Lightbox({ clip, onClose }: { clip: Clip | null; onClose: () => void })
           <div className="relative" style={{ width: `min(100%, ${Math.min(1100, clip.still.width * 1.6)}px, calc((100dvh - 152px) * ${clip.still.width / clip.still.height}))` }}>
             {/* With reduced motion it fades in place instead of travelling from its card. */}
             <motion.div {...(reducedMotion ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : { layoutId: clip.video })}>
-              <Frame clip={clip} eager sizes="1100px" />
+              <Frame clip={clip} eager playable sizes="1100px" />
             </motion.div>
             <motion.div
               className="mt-4 flex items-center justify-between gap-6 text-parchment"
@@ -220,27 +252,69 @@ function Lightbox({ clip, onClose }: { clip: Clip | null; onClose: () => void })
 function Install() {
   return (
     <section id="install" className={`${PAGE} pb-20 lg:pb-28`}>
-      <div className="grid gap-x-16 gap-y-10 border-t border-line pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="grid gap-x-16 gap-y-10 border-t border-line pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-baseline">
         <div>
-          <h2 className="text-3xl leading-tight">Installing on macOS</h2>
-          <p className="mt-3 max-w-[34rem] leading-relaxed text-balance text-ink-soft">
-            Grain isn't notarized by Apple yet, so macOS blocks it the first time. You only need to do this once.
+          <h2 className="text-3xl">Installing on macOS</h2>
+          <p className="mt-3 max-w-[34rem] text-balance text-ink-soft">
+            Grain isn’t notarized by Apple yet, so macOS blocks it the first time. You only need to do this once.{" "}
+            <a href="#security" className={`${LINK} whitespace-nowrap`}>Is this safe?</a>
           </p>
         </div>
         <ol className="space-y-8">
           <Step n={1}>
-            Unzip <Code>Grain.zip</Code> and drag <Code>Grain.app</Code> into your Applications folder.
+            <a href={DOWNLOAD_URL} download className={LINK}>Download Grain.zip</a>, unzip it and drag <Code>Grain.app</Code> into your Applications folder.
           </Step>
           <Step n={2}>
             Open Terminal and run:
             <CommandLine command={QUARANTINE_COMMAND} />
             <span className="mt-3 block text-sm text-ink-soft">
-              Or open Grain once, then go to System Settings › Privacy &amp; Security and click Open Anyway.
+              Or open Grain once, then go to System Settings &gt; Privacy &amp; Security and click Open Anyway.
             </span>
           </Step>
         </ol>
       </div>
     </section>
+  );
+}
+
+function Questions() {
+  const { contact } = content;
+  return (
+    <section id="contact" className={`${PAGE} pb-20 lg:pb-28`}>
+      <div className="grid gap-x-16 gap-y-10 border-t border-line pt-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-baseline">
+        <h2 className="text-3xl">Questions and contact</h2>
+        <dl className="space-y-8">
+          <Question ask="Found a bug, or have a question?">
+            Post on <Out href={contact.issues}>GitHub Issues</Out>, or email{" "}
+            <a href={`mailto:${contact.email}`} className={`${LINK} wrap-anywhere`}>{contact.email}</a>.
+          </Question>
+          <Question ask="Is there an iPhone version?">No. Grain is only for the Mac, and it doesn’t sync between Macs.</Question>
+          <Question ask="How do I update?">
+            Grain 1.0 doesn’t update itself. New versions are posted on <Out href={contact.releases}>GitHub Releases</Out>. Replace the
+            old app with the new one and your jars stay, because they’re stored separately.
+          </Question>
+          <Question ask="How do I back up my jars?">
+            In the Finder, choose Go &gt; Go to Folder and paste this path. Then copy the file named <Code>state.json</Code>.
+            <CommandLine command={DATA_FOLDER} />
+          </Question>
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function Question({ ask, children }: { ask: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="font-semibold">{ask}</dt>
+      <dd className="mt-1 text-ink-soft">{children}</dd>
+    </div>
+  );
+}
+
+function Out({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className={LINK}>{children}</a>
   );
 }
 
@@ -277,7 +351,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
               reveal.current = false;
               setOpen((o) => !o);
             }}
-            className="flex w-full items-center justify-between gap-4 py-5 text-left font-medium"
+            className="flex w-full items-center justify-between gap-4 py-5 text-left font-semibold"
           >
             {title}
             <motion.svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0 text-ink-muted" animate={{ rotate: open ? 90 : 0 }}>
@@ -309,32 +383,73 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
 }
 
 function Privacy() {
+  const { contact } = content;
   return (
     <Panel id="privacy" title="Privacy">
-      <dl className="grid gap-8 text-sm leading-relaxed md:grid-cols-3">
+      <dl className="grid gap-8 text-sm md:grid-cols-3">
         <div>
-          <dt className="font-medium">No data collection</dt>
+          <dt className="font-semibold">No data collection</dt>
           <dd className="mt-2 text-ink-soft">Grain has no accounts, no analytics, no telemetry and no third-party tracking.</dd>
         </div>
         <div>
-          <dt className="font-medium">Stored locally</dt>
+          <dt className="font-semibold">Stored locally</dt>
           <dd className="mt-2 text-ink-soft">
-            Your goals, weekly progress and sealed jars are saved on your Mac, in <Code>state.json</Code> inside Grain's app sandbox container.
+            Your goals, weekly progress and sealed jars are saved on your Mac, in <Code>state.json</Code> inside Grain’s app sandbox container.
             Nothing leaves your device.
           </dd>
         </div>
         <div>
-          <dt className="font-medium">This website</dt>
+          <dt className="font-semibold">This website</dt>
           <dd className="mt-2 text-ink-soft">
             This site collects no personal information and sets no tracking cookies. Its host, Vercel, processes IP addresses to deliver
-            the page.
+            the page. If you email me, I only use your address to reply.
           </dd>
         </div>
       </dl>
       <p className="mt-8 text-sm text-ink-muted">
-        Applies to Grain v1.0. Effective December 2026. Questions? Reach Robin Liu{" "}
-        <a href="https://github.com/rongzeliu" target="_blank" rel="noreferrer" className={LINK}>on GitHub</a>.
+        Applies to Grain 1.0. Effective December 2026. Questions? Email Robin Liu at{" "}
+        <a href={`mailto:${contact.email}`} className={`${LINK} wrap-anywhere`}>{contact.email}</a>.
       </p>
+    </Panel>
+  );
+}
+
+function Security() {
+  const { contact, sha256 } = content;
+  return (
+    <Panel id="security" title="Security">
+      <dl className="grid gap-8 text-sm md:grid-cols-3">
+        <div>
+          <dt className="font-semibold">Why macOS warns you</dt>
+          <dd className="mt-2 text-ink-soft">
+            Grain isn’t notarized, which means Apple hasn’t scanned it for malware. The Terminal command removes the “downloaded from the
+            internet” mark from Grain and changes nothing else on your Mac.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-semibold">What Grain can reach</dt>
+          <dd className="mt-2 text-ink-soft">
+            Grain runs in Apple’s app sandbox, so macOS keeps it out of your documents, photos and other personal files. You can read{" "}
+            <Out href={contact.source}>its source code on GitHub</Out>.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-semibold">Report a security problem</dt>
+          <dd className="mt-2 text-ink-soft">
+            Use <Out href={contact.securityReport}>GitHub’s private report form</Out>, or email{" "}
+            <a href={`mailto:${contact.email}`} className={`${LINK} wrap-anywhere`}>{contact.email}</a>. Please don’t post it as a public
+            issue.
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-8 max-w-[44rem] text-sm">
+        <h3 className="font-semibold">Check your download</h3>
+        <p className="mt-2 text-ink-soft">Run this in Terminal:</p>
+        <CommandLine command="shasum -a 256 ~/Downloads/Grain.zip" />
+        <p className="mt-3 text-ink-soft">
+          It should print <code className="font-mono text-[0.9em] break-all select-all">{sha256}</code>
+        </p>
+      </div>
     </Panel>
   );
 }
@@ -348,10 +463,10 @@ function Credits() {
       <div className="mt-6 grid gap-8 md:grid-cols-3">
         {credits.map((g) => (
           <div key={g.group} className="min-w-0">
-            <h3 className="text-sm font-medium">{g.group}</h3>
+            <h3 className="text-sm font-semibold">{g.group}</h3>
             <ul className="mt-3 space-y-2 text-sm">
               {g.items.map((c) => (
-                <li key={c.name} className="leading-snug wrap-anywhere">
+                <li key={c.name} className="wrap-anywhere">
                   {c.url ? (
                     <a href={c.url} target="_blank" rel="noreferrer" className={LINK}>
                       <bdi>{c.name}</bdi>
@@ -377,10 +492,12 @@ function Footer() {
     <footer className={PAGE}>
       <div className="flex flex-col gap-2 border-t border-line py-8 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:gap-8">
         <span>
-          Grain {version}, {requirements}
+          Grain {version} for {requirements}
         </span>
-        <span className="flex shrink-0 items-center gap-6">
+        <span className="flex flex-wrap items-center gap-x-6">
+          <a href="#contact" className="py-2 transition-colors hover:text-ink">Contact</a>
           <a href="#privacy" className="py-2 transition-colors hover:text-ink">Privacy</a>
+          <a href="#security" className="py-2 transition-colors hover:text-ink">Security</a>
           {credits.length > 0 && <a href="#credits" className="py-2 transition-colors hover:text-ink">Credits</a>}
           <span>© 2026 Robin Liu</span>
         </span>
@@ -399,23 +516,38 @@ const shape = (clip: Clip) => {
 };
 
 /** The app's window: its recording if public/demo has one, otherwise its screenshot. */
-function Frame({ clip, sizes, eager = false }: { clip: Clip; sizes: string; eager?: boolean }) {
+function Frame({ clip, sizes, eager = false, playable = false }: { clip: Clip; sizes: string; eager?: boolean; playable?: boolean }) {
   const { still } = clip;
   const [broken, setBroken] = useState(false);
   const [missing, setMissing] = useState(false);
   const reducedMotion = useMedia(REDUCED_MOTION);
+  // Phones refuse to autoplay in Low Power Mode; then the frame offers a play button instead.
+  const [blocked, setBlocked] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const play = () => {
+    video.current?.play().catch((e: DOMException) => e.name === "NotAllowedError" && setBlocked(true));
+  };
+  useEffect(() => {
+    const el = video.current;
+    if (!el || reducedMotion) return;
+    // Plays only while on screen.
+    const seen = new IntersectionObserver(([entry]) => (entry?.isIntersecting ? play() : el.pause()));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [reducedMotion, broken]);
   return (
     <div className={`relative overflow-hidden rounded-xl bg-fold shadow-window ${ASPECT}`} style={shape(clip)}>
       {hasRecording(clip) && !broken ? (
         <video
+          ref={video}
           className="absolute inset-0 size-full object-cover object-left"
-          autoPlay={!reducedMotion}
+          onPlaying={() => setBlocked(false)}
           controls={reducedMotion}
           muted
           loop
           playsInline
           preload={eager ? "auto" : "metadata"}
-          poster={still.src}
+          poster={clip.poster ?? still.src}
           aria-label={still.alt}
           onError={() => setBroken(true)}
         >
@@ -438,6 +570,16 @@ function Frame({ clip, sizes, eager = false }: { clip: Clip; sizes: string; eage
             className="absolute inset-0 size-full object-cover"
           />
         </picture>
+      )}
+      {blocked && !broken && !reducedMotion && (
+        // A card is already a button that opens the lightbox, so there it's only a picture of one.
+        playable ? (
+          <button type="button" aria-label={`Play: ${clip.title}`} onClick={play} className="absolute inset-0 grid place-content-center">
+            <PlayIcon />
+          </button>
+        ) : (
+          <span className="absolute inset-0 grid place-content-center"><PlayIcon /></span>
+        )
       )}
     </div>
   );
@@ -466,35 +608,56 @@ function useMedia(query: string) {
 
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
-    <li className="flex gap-4">
-      <span aria-hidden className="w-6 shrink-0 font-display text-2xl leading-7 text-ink-muted tabular-nums">{n}</span>
-      <div className="min-w-0 flex-1 leading-7">{children}</div>
+    <li className="flex items-baseline gap-4">
+      <span aria-hidden className="w-6 shrink-0 font-display text-2xl text-ink-muted tabular-nums">{n}</span>
+      <div className="min-w-0 flex-1">{children}</div>
     </li>
   );
 }
 
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-ink/5 px-1.5 py-0.5 font-mono text-[0.9em]">{children}</code>;
+  return <code className="rounded bg-ink/5 px-1 py-0.5 font-mono text-[0.9em]">{children}</code>;
 }
 
-function CommandLine({ command }: { command: string }) {
+function useCopy(text: string) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(command);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      /* Clipboard unavailable: the command is still selectable. */
+      /* Clipboard unavailable: what's being copied is on the page anyway. */
     }
   };
+  return { copied, copy };
+}
+
+/** Grain can't run on a phone, so there the page offers itself: the share sheet, or its link on the clipboard. */
+function useSendToMac() {
+  const url = `${location.origin}/`;
+  const { copied, copy } = useCopy(url);
+  const run = async () => {
+    if (!navigator.share) return copy();
+    try {
+      await navigator.share({ title: "Grain, a goal tracker for Mac", url });
+    } catch (e) {
+      // Closing the share sheet is not a failure.
+      if ((e as DOMException).name !== "AbortError") await copy();
+    }
+  };
+  return { copied, run };
+}
+
+function CommandLine({ command }: { command: string }) {
+  const { copied, copy } = useCopy(command);
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 rounded-[10px] bg-ink py-1.5 pr-1.5 pl-4 text-sm text-parchment">
       {/* Wraps at its space on a phone, and keeps room for the whole path: Copy drops below it if it must. */}
-      <code className="min-w-0 flex-[1_1_23ch] py-1.5 font-mono leading-6 wrap-anywhere select-all">{command}</code>
+      <code className="min-w-0 flex-[1_1_23ch] py-1.5 font-mono text-[0.8125rem] leading-6 wrap-anywhere select-all">{command}</code>
       <button
         type="button"
         onClick={copy}
@@ -503,6 +666,24 @@ function CommandLine({ command }: { command: string }) {
         <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
       </button>
     </div>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-[18px] shrink-0" aria-hidden>
+      <path d="M10 12V2.5m0 0L7 5.5m3-3 3 3M6 8.5H4.5v9h11v-9H14" />
+    </svg>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <span className="grid size-16 place-content-center rounded-full bg-parchment/90 text-ink shadow-window">
+      <svg viewBox="0 0 20 20" fill="currentColor" className="size-7 translate-x-0.5" aria-hidden>
+        <path d="M5 3.5v13l11-6.5z" />
+      </svg>
+    </span>
   );
 }
 

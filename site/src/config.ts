@@ -4,9 +4,21 @@
  *  GitHub release asset once the repo is public). Unset, it serves site/public/Grain.zip from this site. */
 export const DOWNLOAD_URL: string = import.meta.env.VITE_DOWNLOAD_URL || "/Grain.zip";
 
-export const VERSION = "v1.0";
-export const DOWNLOAD_SIZE = "28 MB";
-export const REQUIREMENTS = "macOS 15.0+ (Apple Silicon & Intel)";
+export const VERSION = "1.0";
+export const DOWNLOAD_SIZE = "28\u00a0MB";
+export const REQUIREMENTS = "macOS\u00a015 or later (Apple\u00a0silicon or Intel)";
+export const PRICE = "Free";
+/** Of Grain.zip, as `shasum -a 256` prints it. Update it with every release. */
+export const DOWNLOAD_SHA256 = "e9ba77a44e138f22adcae7db7889a4fbaf4a1e13ea5648474033124a2d16b120";
+
+export const CONTACT = {
+  email: "rongzeliu00@gmail.com",
+  source: "https://github.com/rongzeliu/Grain",
+  issues: "https://github.com/rongzeliu/Grain/issues",
+  releases: "https://github.com/rongzeliu/Grain/releases",
+  /** Needs private vulnerability reporting turned on in the repo's settings. */
+  securityReport: "https://github.com/rongzeliu/Grain/security/advisories/new",
+};
 
 /** A screenshot in public/screenshots/ (2x pixels; width and height are in CSS pixels). */
 export type Still = {
@@ -24,6 +36,8 @@ export type Still = {
 export type Clip = {
   video: string;
   webm?: string;
+  /** The recording's first frame, shown until it plays. */
+  poster?: string;
   title: string;
   caption: string;
   still: Still;
@@ -34,14 +48,15 @@ export type Clip = {
 export const HERO_CLIP: Clip = {
   video: "/demo/hero.mp4",
   webm: "/demo/hero.webm",
+  poster: "/demo/hero-poster.webp",
   title: "Finishing a goal",
-  caption: "Tick a goal and its charm drops into this month's jar",
+  caption: "Tick a goal and its charm drops into this month’s jar",
   still: {
     src: "/screenshots/hero-desk.png",
     webp: "/screenshots/hero-desk-1100.webp 1100w, /screenshots/hero-desk.webp 2200w",
     width: 1100,
     height: 760,
-    alt: "Grain's desk view: today's goals in the sidebar, a glass jar partly filled with small charms, and three sealed jars on the shelf",
+    alt: "Grain’s desk view: today’s goals in the sidebar, a glass jar partly filled with small charms, and three sealed jars on the shelf",
     narrow: { webp: "/screenshots/hero-desk-narrow.webp", width: 812, height: 728 },
   },
   recorded: { width: 1100, height: 728 },
@@ -51,6 +66,7 @@ export const CLIPS: Clip[] = [
   {
     video: "/demo/week.mp4",
     webm: "/demo/week.webm",
+    poster: "/demo/week-poster.webp",
     title: "Weeks that forgive a missed day",
     caption: "Set how many times a week you want to do each goal. Counts reset every Monday.",
     still: {
@@ -58,20 +74,21 @@ export const CLIPS: Clip[] = [
       webp: "/screenshots/weekly-progress.webp 600w",
       width: 300,
       height: 418,
-      alt: "Grain's Week tab: Run 3 km 2 of 3, Read 15 pages before bed 2 of 5, Practice one chord change 1 of 4, Ship one small fix 1 of 2",
+      alt: "Grain’s Week tab: Run 3 km 2 of 3, Read 15 pages before bed 2 of 5, Practice one chord change 1 of 4, Ship one small fix 1 of 2",
     },
   },
   {
     video: "/demo/seal.mp4",
     webm: "/demo/seal.webm",
+    poster: "/demo/seal-poster.webp",
     title: "A jar for every month",
-    caption: "When the month ends, you seal the jar and it moves to the shelf. Click a sealed jar to see that month's tasks and how many times you did each one.",
+    caption: "When the month ends, you seal the jar and it moves to the shelf. Click a sealed jar to see that month’s tasks and how many times you did each one.",
     still: {
       src: "/screenshots/sealed-shelf.png",
       webp: "/screenshots/sealed-shelf-1100.webp 1100w, /screenshots/sealed-shelf.webp 2200w",
       width: 1100,
       height: 728,
-      alt: "Grain's shelf view: sealed jars for September, October and November, with November open to show 42 tasks by category",
+      alt: "Grain’s shelf view: sealed jars for September, October and November, with November open to show 42 tasks by category",
       narrow: { webp: "/screenshots/sealed-shelf-narrow.webp", width: 672, height: 448 },
     },
   },
@@ -81,6 +98,7 @@ export const CLIPS: Clip[] = [
 export const LOOKS_CLIP: Clip = {
   video: "/demo/desk-pan.mp4",
   webm: "/demo/desk-pan.webm",
+  poster: "/demo/desk-pan-poster.webp",
   title: "Different desks and windows",
   caption: "Finishing goals earns coins. Spend them on a new desk, a different jar or another view out the window.",
   still: {
@@ -88,7 +106,7 @@ export const LOOKS_CLIP: Clip = {
     webp: "/screenshots/desk-looks-1100.webp 1100w, /screenshots/desk-looks.webp 2200w",
     width: 1100,
     height: 728,
-    alt: "Grain's desk in warm oak with a summer garden outside the window; the recording goes on to dark walnut in autumn, then cedar and a green felt mat in winter",
+    alt: "Grain’s desk in warm oak with a summer garden outside the window; the recording goes on to dark walnut in autumn, then cedar and a green felt mat in winter",
   },
 };
 

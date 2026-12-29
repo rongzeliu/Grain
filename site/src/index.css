@@ -15,6 +15,30 @@
   --font-display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* One type scale. Leading loosens as text gets smaller; tracking tightens as the serif gets larger. The system
+     sans is left at 0, because San Francisco already spaces itself for each size. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.35;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.47;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.2;
+  --text-2xl--letter-spacing: -0.008em;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.12;
+  --text-3xl--letter-spacing: -0.014em;
+  --text-5xl: 2.625rem;
+  --text-5xl--line-height: 1.07;
+  --text-5xl--letter-spacing: -0.018em;
+  --text-6xl: 3.75rem;
+  --text-6xl--line-height: 1.05;
+  --text-6xl--letter-spacing: -0.022em;
   --shadow-window: 0 1px 2px rgb(40 30 22 / 0.12), 0 16px 32px -16px rgb(40 30 22 / 0.28);
 }
 
@@ -29,6 +53,8 @@
   }
   body {
     font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
     overflow-wrap: break-word;
     /* A faint paper grain, so the parchment reads as a surface rather than a flat fill. */
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.29 0 0 0 0 0.2 0 0 0 0 0.15 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -38,7 +64,10 @@
     font-family: var(--font-display);
     text-wrap: balance;
   }
-  p {
+  p,
+  dd,
+  li,
+  figcaption {
     text-wrap: pretty;
   }
   :focus-visible {
@@ -53,6 +82,15 @@
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-ink: #2b1c13;
+    --color-ink-soft: #3a291e;
+    --color-ink-muted: #4a3326;
+    --color-line: #7a6355;
   }
 }
 

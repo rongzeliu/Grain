@@ -11,3 +11,5 @@ Drop screen recordings here with these names (MP4, H.264, plus an optional WebM 
 
 Until a file exists, the site shows the matching screenshot from `public/screenshots/`.
 Names, titles and order live in `src/config.ts`.
+
+Each clip has a `<name>-poster.webp` next to it: its first frame, shown until it plays. Remake it when you replace a clip.

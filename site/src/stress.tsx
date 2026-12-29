@@ -10,7 +10,10 @@ export function stressContent(c: Content): Content {
     case "worst":
       return {
         looks: c.looks && { ...c.looks, title: "Schreibtischoberflächen, Gläser und Fensteraussichten", caption: "Erledigte Ziele bringen Münzen, die du für Schreibtischoberflächen, Gläser und jahreszeitliche Fensteraussichten ausgeben kannst" },
-        version: "v1.10.3-beta.2",
+        price: "Kostenlos für alle",
+        sha256: c.sha256,
+        contact: { ...c.contact, email: "bartholomew.fitzgerald@northwind-industries-holdings.example.com" },
+        version: "1.10.3-beta.2",
         size: "1,284.5 MB",
         requirements: "macOS 15.0 Sequoia oder neuer (Apple Silicon und Intel, 64-Bit)",
         hero: { ...c.hero, caption: "Hake ein Ziel ab, und sein Glücksbringer fällt in das Glas dieses Monats, wo er bis zum Versiegeln am Monatsende liegen bleibt" },
