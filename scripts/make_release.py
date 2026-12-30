@@ -9,10 +9,7 @@ notes.md holds only what's new; the install steps are added here. This writes:
     build/v<version>/Grain.app, Grain.zip, notes.md (for GitHub)
     site/public/appcast.xml, and the version, size and checksum in site/src/config.ts
 
-Then, in this order, because the list points at the GitHub download:
-    1. commit and push main's app changes, without the site's
-    2. gh release create v<version> build/v<version>/Grain.zip --title "Grain <version>" --notes-file build/v<version>/notes.md
-    3. commit and push the site changes
+This is one step of RELEASING.md. Follow all of it: the order protects people who already have Grain.
 """
 import hashlib
 import plistlib
