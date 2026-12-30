@@ -90,7 +90,7 @@ struct GoalsSidebarView: View {
             .padding(.top, 12)
             .padding(.bottom, 10)
 
-            Hairline()
+            SidebarHairline()
 
             // Sized to its rows until it runs out of room, then it scrolls. (One scroll view throughout: swapping
             // between a plain and a scrolling list would reset a half-typed goal when the vagueness hint grows the row.)
@@ -121,11 +121,11 @@ struct GoalsSidebarView: View {
                 // Weekly goals scheduled for today first (the routine), then one-off tasks and wins.
                 ForEach(store.weeklyInToday) { goal in
                     ScheduledRow(goal: goal, store: store)
-                    Hairline().padding(.leading, 14)
+                    SidebarHairline().padding(.leading, 14)
                 }
                 ForEach(store.daily) { goal in
                     DailyRow(goal: goal, store: store)
-                    Hairline().padding(.leading, 14)
+                    SidebarHairline().padding(.leading, 14)
                 }
                 AddGoalRow(store: store, kind: .today) { draft in
                     store.addDaily(title: draft.title, pillar: draft.pillar, completed: draft.completed)
@@ -133,7 +133,7 @@ struct GoalsSidebarView: View {
             case .week:
                 ForEach(store.weekly) { goal in
                     WeeklyRow(goal: goal, store: store)
-                    Hairline().padding(.leading, 14)
+                    SidebarHairline().padding(.leading, 14)
                 }
                 AddGoalRow(store: store, kind: .week) { draft in
                     store.addWeekly(title: draft.title, pillar: draft.pillar, target: draft.target, scheduledDays: draft.days)
@@ -177,7 +177,7 @@ private struct UndoStrip: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Hairline()
+            SidebarHairline()
             HStack(spacing: 5) {
                 Text("Deleted \u{201C}\(title)\u{201D}")
                     .lineLimit(1)
@@ -206,7 +206,7 @@ private struct UndoStrip: View {
 }
 
 /// Warm-tinted translucent surface with a hairline edge.
-private struct SidebarSurface: View {
+struct SidebarSurface: View {
     let cornerRadius: CGFloat
 
     var body: some View {
@@ -218,7 +218,7 @@ private struct SidebarSurface: View {
     }
 }
 
-private struct Hairline: View {
+struct SidebarHairline: View {
     var body: some View {
         Rectangle()
             .fill(GrainUI.ink.opacity(0.10))
@@ -282,9 +282,11 @@ private struct RowHover: ViewModifier {
 
 // MARK: - Today
 
-private struct DailyRow: View {
+struct DailyRow: View {
     let goal: DailyGoal
     let store: GoalStore
+    /// Off in the small window, which has no undo strip.
+    var canDelete = true
     @State private var isHovering = false
 
     var body: some View {
@@ -296,7 +298,7 @@ private struct DailyRow: View {
                 .strikethrough(goal.isCompleted, color: GrainUI.ink.opacity(0.35))
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            DeleteButton(isVisible: isHovering) { store.deleteDaily(goal.id) }
+            if canDelete { DeleteButton(isVisible: isHovering) { store.deleteDaily(goal.id) } }
             PillarDot(pillar: goal.pillar)
         }
         .padding(.horizontal, 14)
@@ -307,7 +309,7 @@ private struct DailyRow: View {
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
         .contextMenu {
-            Button("Delete Goal", role: .destructive) { store.deleteDaily(goal.id) }
+            if canDelete { Button("Delete Goal", role: .destructive) { store.deleteDaily(goal.id) } }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -318,7 +320,7 @@ private struct DailyRow: View {
 
 /// A weekly goal surfaced in Today. Checking it drops one keepsake and counts the session toward the week; it's
 /// managed (renamed, rescheduled, deleted) on the Week tab, so it has no delete here.
-private struct ScheduledRow: View {
+struct ScheduledRow: View {
     let goal: WeeklyGoal
     let store: GoalStore
     @State private var isHovering = false
@@ -1059,7 +1061,7 @@ private struct CoinCounter: View {
 }
 
 /// Tells `CoinFlights` where coins should land: the frame of the view it sits behind, in global coordinates.
-private struct CoinTargetReporter: View {
+struct CoinTargetReporter: View {
     @Environment(CoinFlights.self) private var flights: CoinFlights?
 
     var body: some View {

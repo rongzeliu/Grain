@@ -47,6 +47,14 @@ enum CameraView: String, CaseIterable, Identifiable {
     /// Focus mode's Desk framing (the goals sidebar hidden): closer in on the centered jar, so Grain reads as a calm
     /// companion left open on a desk or a second screen. The jar's foot still clears the counter.
     static let deskFocus = (position: SIMD3<Float>(0, 38, 78), target: SIMD3<Float>(0, 15, -10), fieldOfView: CGFloat(37))
+
+    /// The small window's: looking down a little more, so the whole jar stands above the strip along the bottom.
+    static let deskSmall = (position: SIMD3<Float>(0, 38, 78), target: SIMD3<Float>(0, 11.8, -10), fieldOfView: CGFloat(37.5))
+}
+
+/// How the Desk view is framed: beside the goals sidebar, closer in with it hidden (focus mode), or in the small window.
+enum DeskFraming {
+    case regular, focus, small
 }
 
 /// Owns the SceneKit world: the room and desk baked in Blender (room_shell.usdz, desk.usdz), a glass jar with
@@ -983,13 +991,15 @@ final class JarSceneController {
 
     // MARK: - Camera views
 
-    /// Focus mode (the goals sidebar hidden): the Desk view moves in closer on the jar.
-    private(set) var isDeskFocused = false
+    private(set) var deskFraming = DeskFraming.regular
 
-    /// Where the Desk view's camera stands right now: the regular framing, or focus mode's closer one.
+    /// Where the Desk view's camera stands right now.
     private var deskPose: (position: SIMD3<Float>, target: SIMD3<Float>, fieldOfView: CGFloat) {
-        isDeskFocused ? CameraView.deskFocus
-                      : (CameraView.desk.position, CameraView.desk.target, CameraView.desk.fieldOfView)
+        switch deskFraming {
+        case .regular: (CameraView.desk.position, CameraView.desk.target, CameraView.desk.fieldOfView)
+        case .focus: CameraView.deskFocus
+        case .small: CameraView.deskSmall
+        }
     }
 
     func setView(_ view: CameraView) {
@@ -1001,11 +1011,11 @@ final class JarSceneController {
         moveCamera(to: pose, duration: 0.6)
     }
 
-    /// Turns focus mode on or off; on the desk, the camera eases between the two framings. (Elsewhere, or during
+    /// On the desk, the camera eases between the framings. (Elsewhere, or during
     /// the seal ritual, the next return to the desk uses the new framing.)
-    func setDeskFocus(_ focused: Bool, animated: Bool = true) {
-        guard focused != isDeskFocused else { return }
-        isDeskFocused = focused
+    func setDeskFraming(_ framing: DeskFraming, animated: Bool = true) {
+        guard framing != deskFraming else { return }
+        deskFraming = framing
         guard currentView == .desk, !isRitualActive else { return }
         // From wherever the camera is now (a glide toggled back mid-way turns around smoothly), looking at the point
         // straight ahead at the same distance as the framings' targets.

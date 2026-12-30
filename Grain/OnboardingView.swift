@@ -2412,12 +2412,16 @@ struct Spotlight: View {
             let hole = rect.map { $0.insetBy(dx: -6, dy: -6) }
             let layout = hole.map { calloutLayout(for: $0, in: size) }
             ZStack(alignment: .topLeading) {
-                let scrim = SpotlightScrim(hole: hole ?? .zero)
+                // The dimming reaches up behind the window buttons, past this view's own top edge.
+                let top = proxy.safeAreaInsets.top
+                let scrim = SpotlightScrim(hole: hole?.offsetBy(dx: 0, dy: top) ?? .zero)
                 scrim
                     .fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true))
                     // Clicks inside the cutout reach the desk; everywhere else they stop here.
                     .contentShape(letsClicksThrough ? AnyShape(scrim) : AnyShape(Rectangle()), eoFill: true)
                     .onTapGesture {}
+                    .frame(width: size.width, height: size.height + top)
+                    .offset(y: -top)
 
                 if let hole, let layout {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -2580,6 +2584,7 @@ private struct DeskWelcomeCard: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.28)
+                .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {}
             VStack(spacing: 0) {
@@ -2623,6 +2628,7 @@ private struct FinaleCard: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.45)
+                .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {}
             VStack(spacing: 0) {

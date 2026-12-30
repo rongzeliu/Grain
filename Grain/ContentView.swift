@@ -11,6 +11,7 @@ import SwiftUI
 
 struct ContentView: View {
     let store: GoalStore
+    let window: WindowController
     @State private var ritual = SealRitual()
     @State private var coinFlights = CoinFlights()
     @State private var showsShop = false
@@ -25,11 +26,21 @@ struct ContentView: View {
     @State private var showsBrief = false
     /// The totals by pillar, open above the task counter.
     @State private var showsTotals = false
+    /// The small window's list of today's goals.
+    @State private var showsSmallList = false
     private var jar: JarSceneController { store.jar }
+
+    /// Onboarding, the ritual and sheets are laid out for the full window.
+    private var needsFullWindow: Bool {
+        !store.hasCompletedOnboarding || ritual.isActive || showsBrief || breakdown != nil
+    }
+
+    private var deskFraming: DeskFraming { window.isSmall ? .small : sidebarCollapsed ? .focus : .regular }
 
     /// Focus mode on the desk with nothing going on: the corner controls step out of the way until the pointer moves.
     private var chromeResting: Bool {
-        sidebarCollapsed && pointerIdle && jar.currentView == .desk && store.hasCompletedOnboarding
+        if window.isSmall { return pointerIdle && !showsSmallList && !jar.isInspecting }
+        return sidebarCollapsed && pointerIdle && jar.currentView == .desk && store.hasCompletedOnboarding
             && !ritual.isActive && selectedMonth == nil && !showsShop && !showsTotals && !jar.isInspecting
     }
 
@@ -39,74 +50,88 @@ struct ContentView: View {
                 .overlay { JarInspectLayer(jar: jar).allowsHitTesting(!ritual.isActive) }
                 .ignoresSafeArea()
 
-            Group {
-                ViewToggle(jar: jar)
-                    .spotlightAnchor(.viewToggle)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .opacity(chromeResting ? 0 : 1)
+            if window.isSmall {
+                SmallWindowView(store: store, showsList: $showsSmallList, isResting: chromeResting,
+                                onExpand: { window.expand() },
+                                onSeal: sealFromSmallWindow,
+                                onAddGoal: {
+                                    sidebarCollapsed = false
+                                    sidebarTab = .today
+                                    window.expand()
+                                })
+            } else {
+                Group {
+                    HStack(spacing: 8) {
+                        if window.canSwitch { ShrinkButton { window.shrink() } }
+                        ViewToggle(jar: jar)
+                            .spotlightAnchor(.viewToggle)
+                    }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .opacity(chromeResting ? 0 : 1)
 
-                // Behind the sidebar, clipped at its right edge: the drawer slides out from under that edge.
-                ShopDrawerLayer(store: store, isOpen: $showsShop)
-                    .padding(.leading, 14 + GoalsSidebarView.width)
-                    .padding(.vertical, 14)
-                    .padding(.bottom, 84)
+                    // Behind the sidebar, clipped at its right edge: the drawer slides out from under that edge.
+                    ShopDrawerLayer(store: store, isOpen: $showsShop)
+                        .padding(.leading, 14 + GoalsSidebarView.width)
+                        .padding(.vertical, 14)
+                        .padding(.bottom, 84)
 
-                GoalsSidebarView(store: store, showsShop: $showsShop)
-                    .spotlightAnchor(.sidebar)
-                    .padding(14)
-                    .padding(.bottom, 84)  // stays clear of the jar counter
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .opacity(chromeResting ? 0 : 1)  // (only the small show-goals button is left in focus mode)
-            }
-            .hudHidden(ritual.isActive)
+                    GoalsSidebarView(store: store, showsShop: $showsShop)
+                        .spotlightAnchor(.sidebar)
+                        .padding(14)
+                        .padding(.bottom, 84)  // stays clear of the jar counter
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .opacity(chromeResting ? 0 : 1)  // (only the small show-goals button is left in focus mode)
+                }
+                .hudHidden(ritual.isActive)
 
-            // Opens on the side away from the picked jar, so the lifted jar stays in view: on the right (under the
-            // Desk | Shelf toggle), or just past the goals sidebar on the left.
-            if let month = selectedMonth {
-                let onLeft = jar.selectedMonthIsOnRight
-                MonthInspectorView(month: month) { jar.selectMonth(nil) }
-                    .padding(.top, onLeft ? 14 : 58)
-                    .padding(.leading, onLeft ? 14 + GoalsSidebarView.width + 12 : 14)
-                    .padding(.trailing, 14)
-                    .padding(.bottom, 84)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: onLeft ? .topLeading : .topTrailing)
-                    .transition(.move(edge: onLeft ? .leading : .trailing).combined(with: .opacity))
-                    .id(month.id)
-            }
+                // Opens on the side away from the picked jar, so the lifted jar stays in view: on the right (under the
+                // Desk | Shelf toggle), or just past the goals sidebar on the left.
+                if let month = selectedMonth {
+                    let onLeft = jar.selectedMonthIsOnRight
+                    MonthInspectorView(month: month) { jar.selectMonth(nil) }
+                        .padding(.top, onLeft ? 14 : 58)
+                        .padding(.leading, onLeft ? 14 + GoalsSidebarView.width + 12 : 14)
+                        .padding(.trailing, 14)
+                        .padding(.bottom, 84)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: onLeft ? .topLeading : .topTrailing)
+                        .transition(.move(edge: onLeft ? .leading : .trailing).combined(with: .opacity))
+                        .id(month.id)
+                }
 
-            if store.needsGoalReview, jar.currentView == .desk, !ritual.isActive, !showsTotals {
-                NewMonthCard(monthName: store.activeMonthName, hasGoals: !store.weekly.isEmpty,
-                             onKeep: { store.markGoalsReviewed() },
-                             onReview: { showsBrief = true },
-                             onBreakDown: { breakdown = .init() })
-                    .spotlightAnchor(.monthCard)
-                    .padding(.bottom, 92)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
+                if store.needsGoalReview, jar.currentView == .desk, !ritual.isActive, !showsTotals {
+                    NewMonthCard(monthName: store.activeMonthName, hasGoals: !store.weekly.isEmpty,
+                                 onKeep: { store.markGoalsReviewed() },
+                                 onReview: { showsBrief = true },
+                                 onBreakDown: { breakdown = .init() })
+                        .spotlightAnchor(.monthCard)
+                        .padding(.bottom, 92)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
 
-            HStack(spacing: 10) {
-                JarCounter(count: store.activeMonthEntries.count, pulse: store.completionPulse, isOpen: $showsTotals)
-                    .overlay(alignment: .top) {
-                        // Stands on the counter's top edge: an alignment guide is lost through the transition.
-                        Color.clear.frame(height: 0).overlay(alignment: .bottom) {
-                            if showsTotals {
-                                PillarTotalsPanel(totals: store.pillarTotals) { showsTotals = false }
-                                    .fixedSize()
-                                    .padding(.bottom, 10)
-                                    .transition(.opacity.combined(with: .offset(y: 6)))
+                HStack(spacing: 10) {
+                    JarCounter(count: store.activeMonthEntries.count, pulse: store.completionPulse, isOpen: $showsTotals)
+                        .overlay(alignment: .top) {
+                            // Stands on the counter's top edge: an alignment guide is lost through the transition.
+                            Color.clear.frame(height: 0).overlay(alignment: .bottom) {
+                                if showsTotals {
+                                    PillarTotalsPanel(totals: store.pillarTotals) { showsTotals = false }
+                                        .fixedSize()
+                                        .padding(.bottom, 10)
+                                        .transition(.opacity.combined(with: .offset(y: 6)))
+                                }
                             }
                         }
+                        .spotlightAnchor(.jarCounter)
+                        .opacity(chromeResting ? 0 : 1)
+                    if store.needsMonthSeal {
+                        SealButton(monthName: store.activeMonthName) { ritual.start(store: store) }
+                            .transition(.opacity.combined(with: .move(edge: .leading)))
                     }
-                    .spotlightAnchor(.jarCounter)
-                    .opacity(chromeResting ? 0 : 1)
-                if store.needsMonthSeal {
-                    SealButton(monthName: store.activeMonthName) { ritual.start(store: store) }
-                        .transition(.opacity.combined(with: .move(edge: .leading)))
                 }
+                .padding(.bottom, 18)
+                .hudHidden(ritual.isActive)
             }
-            .padding(.bottom, 18)
-            .hudHidden(ritual.isActive)
 
             if ritual.isActive {
                 SealRitualOverlay(ritual: ritual, jar: jar)
@@ -138,6 +163,7 @@ struct ContentView: View {
                 .transition(.opacity)
             }
         }
+        .overlay { WindowDragStrip() }  // over onboarding too
         .environment(coinFlights)
         // Existing goals stay as they are; the card only leaves once a goal was actually added.
         .sheet(item: $breakdown) { request in
@@ -154,7 +180,12 @@ struct ContentView: View {
             .onDisappear { store.completeMonthGuide() }
         }
         // Any pointer movement brings the controls back; in focus mode they rest again after a few still seconds.
-        .onContinuousHover { _ in noteActivity() }
+        .background { WindowReader(controller: window, onPointerMove: noteActivity).ignoresSafeArea() }
+        .onChange(of: chromeResting) { _, resting in window.setButtonsHidden(resting) }
+        .onChange(of: needsFullWindow, initial: true) { _, needed in
+            window.needsFullWindow = needed
+            if needed { window.expand() }
+        }
         .animation(.easeInOut(duration: 0.8), value: chromeResting)
         .animation(.snappy(duration: 0.28), value: jar.selectedMonthID)
         .animation(.easeInOut(duration: 0.45), value: store.hasCompletedOnboarding)
@@ -177,19 +208,30 @@ struct ContentView: View {
             #if DEBUG
             // Dev shortcut: run the seal ritual on demand, even mid-month (archives under the current month).
             // Debug builds only: in a release a stray ⌘⇧S must never seal someone's month early.
-            Button("") { ritual.start(store: store) }
+            Button("") { if !window.isSmall { ritual.start(store: store) } }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .hidden()
             #endif
         }
-        .frame(minWidth: 760, minHeight: 560)
+        // The title bar's strip is a safe area on top of this, so the small height leaves room for it.
+        .frame(minWidth: window.isSmall ? WindowController.smallMinimum.width : WindowController.fullMinimum.width,
+               minHeight: window.isSmall ? WindowController.smallMinimum.height - 32 : WindowController.fullMinimum.height)
         .task { jar.preloadModels() }
         .onAppear {
-            jar.setDeskFocus(sidebarCollapsed, animated: false)
+            jar.setDeskFraming(deskFraming, animated: false)
             noteActivity()
         }
-        .onChange(of: sidebarCollapsed) { _, collapsed in
-            jar.setDeskFocus(collapsed)
+        .onChange(of: sidebarCollapsed) {
+            jar.setDeskFraming(deskFraming)
+            noteActivity()
+        }
+        .onChange(of: window.isSmall) { _, small in
+            showsShop = false
+            showsTotals = false
+            showsSmallList = false
+            // At once, like the window's size. Before the view, so a return from the shelf goes straight to it.
+            jar.setDeskFraming(deskFraming, animated: false)
+            if small { jar.setView(.desk) }
             noteActivity()
         }
         .onAppear(perform: wireOverflowCoins)
@@ -205,10 +247,20 @@ struct ContentView: View {
     private func noteActivity() {
         if pointerIdle { pointerIdle = false }
         idleTimer?.cancel()
-        guard sidebarCollapsed else { return }
+        guard sidebarCollapsed || window.isSmall else { return }
         idleTimer = Task { @MainActor in
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
             pointerIdle = true
+        }
+    }
+
+    /// The ritual needs the whole desk: the window opens up, and it starts once the desk is in view.
+    private func sealFromSmallWindow() {
+        window.expand()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard store.needsMonthSeal, !window.isSmall else { return }
+            ritual.start(store: store)
         }
     }
 
@@ -531,6 +583,30 @@ private struct JarInspectLayer: View {
     }
 }
 
+/// Beside the Desk / Shelf pill: shrinks Grain to the small window.
+private struct ShrinkButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(GrainUI.ink.opacity(0.75))
+                .frame(width: 32, height: 32)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .background {
+            Circle()
+                .fill(GrainUI.cream.opacity(0.95))
+                .overlay { Circle().strokeBorder(GrainUI.ink.opacity(0.08)) }
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 5)
+        }
+        .help("Small window (⇧⌘M)")
+        .accessibilityLabel("Small window")
+    }
+}
+
 /// Top-right Desk / Shelf pill. The camera pan itself is animated by the scene controller.
 private struct ViewToggle: View {
     let jar: JarSceneController
@@ -581,6 +657,6 @@ enum GrainUI {
 }
 
 #Preview {
-    ContentView(store: GoalStore(fileURL: nil))
+    ContentView(store: GoalStore(fileURL: nil), window: WindowController())
         .frame(width: 1100, height: 760)
 }

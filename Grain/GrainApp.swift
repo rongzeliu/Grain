@@ -11,15 +11,17 @@ import SwiftUI
 struct GrainApp: App {
     /// Created once for the app's lifetime: loading it restores the saved goals and jar contents.
     @State private var store = GoalStore()
+    @State private var windowController = WindowController()
     @State private var showsCredits = false
     /// Starts Sparkle with the app, so scheduled update checks run without opening the menu.
     private let updater = Updater.shared
 
     var body: some Scene {
         WindowGroup {
-            ContentView(store: store)
+            ContentView(store: store, window: windowController)
                 .sheet(isPresented: $showsCredits) { CreditsView() }
         }
+        .windowStyle(.hiddenTitleBar)  // the desk reaches the window's top edge
         .defaultSize(width: 1100, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
@@ -28,6 +30,11 @@ struct GrainApp: App {
                     CheckForUpdatesButton()
                 }
                 Button("Credits…") { showsCredits = true }
+            }
+            CommandGroup(before: .toolbar) {
+                Button(windowController.isSmall ? "Full Window" : "Small Window") { windowController.toggle() }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
+                    .disabled(!windowController.canSwitch)
             }
             #if DEBUG
             CommandMenu("Debug") {
