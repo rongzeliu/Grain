@@ -81,7 +81,7 @@ function Hero() {
             A glass jar for the goals you actually keep
           </h1>
           <p className="mt-5 max-w-[41rem] text-lg text-ink-soft">
-            Grain is a goal tracker for your Mac. It helps you turn “read more” into something you can finish, like 15 pages. Every time
+            Grain is a goal tracker for your Mac. It turns vague goals into something you can finish. Every time
             you do, a small charm drops into a glass jar on your desk. At the end of the month you seal the jar and put it on the shelf.
           </p>
         </div>
@@ -120,7 +120,7 @@ function Hero() {
 
 /** Sealing the month and reviewing it, side by side at the same height: each column is as wide as its picture's shape. */
 function Rhythm() {
-  const { breakdown, clips, looks } = content;
+  const { breakdown, clips, looks, corner } = content;
   const [open, setOpen] = useState<Clip | null>(null);
   // Closing puts focus back on the card it came from (a new button by then, since the slot replaced the old one).
   const cards = useRef(new Map<Clip, HTMLButtonElement>());
@@ -179,6 +179,18 @@ function Rhythm() {
               looks={looks}
               className="grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:mt-4 lg:grid-cols-subgrid lg:items-center lg:gap-x-8"
             />
+          )}
+          {corner && (
+            // The other way round: words under the first picture, the small window at the page's right edge.
+            <figure className="grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:mt-4 lg:grid-cols-subgrid lg:items-center lg:gap-x-8">
+              <div className="w-full max-w-[360px] lg:order-2 lg:justify-self-end">
+                <Frame clip={corner} playable sizes="360px" />
+              </div>
+              <figcaption className="max-w-[34rem]">
+                <h2 className="text-2xl wrap-anywhere">{corner.title}</h2>
+                <p className="mt-2 text-balance text-ink-soft">{corner.caption}</p>
+              </figcaption>
+            </figure>
           )}
         </div>
       )}

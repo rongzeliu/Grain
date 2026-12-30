@@ -138,6 +138,22 @@ export const LOOKS: Looks = {
   ],
 };
 
+/** The last feature row: a small picture, with its words on the other side from LOOKS. */
+export const CORNER: Clip = {
+  video: "/demo/small.mp4",
+  webm: "/demo/small.webm",
+  poster: "/demo/small-poster.webp",
+  title: "Leave it open in a corner",
+  caption: "Shrink Grain to the jar and your next goal. It stays out of the way while you work, and ticking a goal off takes one click.",
+  still: {
+    src: "/screenshots/small-window.png",
+    webp: "/screenshots/small-window.webp 720w",
+    width: 360,
+    height: 400,
+    alt: "Grain’s small window: the month’s jar half full of charms, and under it one goal, Run 3 km, with 1 of 6 done today",
+  },
+};
+
 /** Mirrors CREDITS.md and the in-app Grain > Credits. */
 export const CREDITS: { group: string; items: { name: string; by?: string; url?: string; note?: string }[] }[] = [
   {

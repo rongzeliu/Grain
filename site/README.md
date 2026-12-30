@@ -59,5 +59,6 @@ Recommended clips:
 1. `hero.mp4`: tick a daily goal in the sidebar, the charm falls and settles in the jar, the counter ticks up.
 2. `seal.mp4`: the seal ritual (corking the jar and it flying to the shelf), then back to the desk and its fresh jar.
 3. `review.mp4`: the monthly review on its own (480 × 484), taking a smaller target for a goal that kept slipping.
+4. `small.mp4`: the small window on its own (360 × 400), ticking two goals off.
 
 Use the Debug build (its own profile) so your real jars never appear in a recording. The ⌘⇧S seal shortcut there lets you record the ritual mid-month.

@@ -11,6 +11,7 @@ export function stressContent(c: Content): Content {
       return {
         breakdown: { title: "Aus einem vagen Vorsatz einen kleinen Schritt machen", steps: ["Regelmäßige Benachrichtigungseinstellungen aufräumen und wiederholen", "J", "Geschwindigkeitsbegrenzungsübungen", "Abhaken"] },
         looks: c.looks && { ...c.looks, title: "Schreibtischoberflächen, Gläser und Fensteraussichten", caption: "Erledigte Ziele bringen Münzen, die du für Schreibtischoberflächen, Gläser und jahreszeitliche Fensteraussichten ausgeben kannst" },
+        corner: c.corner && { ...c.corner, title: "Benachrichtigungsfreundliches Miniaturfenster", caption: `${c.corner.caption} ${c.corner.caption}` },
         price: "Kostenlos für alle",
         sha256: c.sha256,
         contact: { ...c.contact, email: "bartholomew.fitzgerald@northwind-industries-holdings.example.com" },
@@ -33,9 +34,9 @@ export function stressContent(c: Content): Content {
         ],
       };
     case "one":
-      return { ...c, clips: [month], looks: null, credits: c.credits.slice(1, 2) };
+      return { ...c, clips: [month], looks: null, corner: null, credits: c.credits.slice(1, 2) };
     case "empty":
-      return { ...c, clips: [], looks: null, credits: [] };
+      return { ...c, clips: [], looks: null, corner: null, credits: [] };
     default:
       return c;
   }
