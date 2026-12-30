@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Grain</title>
+    <link>https://grain.robinliu.dev/</link>
+    <item>
+      <title>Grain 1.2.1</title>
+      <pubDate>Wed, 30 Dec 2026 18:28:51 +0000</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown">Grain can now update itself.
+
+### New in 1.2.1
+- **Check for Updates…** is in the Grain menu. Grain asks before it checks on its own, and nothing about your goals is sent.
+
+This is the last version you need to install by hand.
+</description>
+      <enclosure url="https://github.com/rongzeliu/Grain/releases/download/v1.2.1/Grain.zip" sparkle:edSignature="Rgl0mnZkpFTpc0WbSMcxR2yVu7REJyYg1b7vC3mnxt6pKKccabqXrlT9RiFgF27jq1xuLPofUiSt5q+G7HmrBA==" length="30256192" type="application/octet-stream" />
+    </item>
+  </channel>
+</rss>

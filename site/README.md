@@ -22,9 +22,9 @@ Each frame shows its screenshot until its clip exists in `public/demo/`; the bui
 
 To check the layout with awkward data, run the dev server and add `?data=worst`, `?data=one` or `?data=empty` (`src/stress.tsx`, left out of builds).
 
-## Privacy text
+## Updates
 
-The Privacy panel (`src/App.tsx`) says nothing leaves the device, which holds for v1.0 because its Sparkle updater is off. Update the text in the release that turns update checks on.
+`public/appcast.xml` is the list installed copies of Grain check for new versions, so its address must never change. `scripts/make_release.py` writes it, along with the version, size and checksum in `src/config.ts`. Deploy it only after the GitHub release it points at is up.
 
 ## Screenshots
 

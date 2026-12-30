@@ -296,8 +296,9 @@ function Questions() {
           </Question>
           <Question ask="Is there an iPhone version?">No. Grain is only for the Mac, and it doesn’t sync between Macs.</Question>
           <Question ask="How do I update?">
-            Grain {version} doesn’t update itself. New versions are posted on <Out href={contact.releases}>GitHub Releases</Out>. Replace the
-            old app with the new one and your jars stay, because they’re stored separately.
+            Choose <Code>Check for Updates…</Code> in the Grain menu. Versions 1.2 and earlier can’t update themselves, so{" "}
+            <a href={DOWNLOAD_URL} download className={LINK}>download Grain {version}</a> and replace the old app once. Your jars stay either way,
+            because they’re stored separately.
           </Question>
           <Question ask="How do I back up my jars?">
             In the Finder, choose Go &gt; Go to Folder and paste this path. Then copy the file named <Code>state.json</Code>.
@@ -401,14 +402,15 @@ function Privacy() {
           <dt className="font-semibold">Stored locally</dt>
           <dd className="mt-2 text-ink-soft">
             Your goals, weekly progress and sealed jars are saved on your Mac, in <Code>state.json</Code> inside Grain’s app sandbox container.
-            Nothing leaves your device. Spotting a vague goal is simple word matching inside the app, with no AI service involved.
+            They never leave your device. Spotting a vague goal is simple word matching inside the app, with no AI service involved.
           </dd>
         </div>
         <div>
-          <dt className="font-semibold">This website</dt>
+          <dt className="font-semibold">Updates and this website</dt>
           <dd className="mt-2 text-ink-soft">
-            This site collects no personal information and sets no tracking cookies. Its host, Vercel, processes IP addresses to deliver
-            the page. If you email me, I only use your address to reply.
+            Grain only goes online to look for updates, and asks before it does so on its own. It reads a list of versions from this site and
+            downloads from GitHub, sending its version number but nothing about your goals. This site collects no personal information and sets
+            no tracking cookies. Its host, Vercel, processes IP addresses to deliver it. If you email me, I only use your address to reply.
           </dd>
         </div>
       </dl>
