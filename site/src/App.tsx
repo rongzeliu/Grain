@@ -118,7 +118,7 @@ function Hero() {
   );
 }
 
-/** The week and the month, side by side at the same height: each column is as wide as its picture's shape. */
+/** Sealing the month and reviewing it, side by side at the same height: each column is as wide as its picture's shape. */
 function Rhythm() {
   const { breakdown, clips, looks } = content;
   const [open, setOpen] = useState<Clip | null>(null);
@@ -139,12 +139,12 @@ function Rhythm() {
           {clips.map((clip) => {
             const tall = clip.still.height > clip.still.width;
             const layout = tall
-              ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start"
+              ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start"
               : "grid grid-cols-[minmax(0,1fr)] content-start gap-6";
-            const frame = <Frame clip={clip} sizes={tall ? "360px" : "(min-width: 1152px) 716px, calc(100vw - 48px)"} />;
+            const frame = <Frame clip={clip} sizes={tall ? "(min-width: 640px) 480px, calc(100vw - 48px)" : "(min-width: 1152px) 643px, calc(100vw - 48px)"} />;
             return (
               <figure key={clip.video} className={layout}>
-                <div className={tall ? "w-full max-w-[360px]" : undefined}>
+                <div className={tall ? "w-full sm:max-lg:max-w-[360px]" : undefined}>
                   {open === clip ? (
                     // While open, the frame lives in the lightbox; an empty slot keeps the page still.
                     <div className={`rounded-xl bg-fold ${ASPECT}`} style={shape(clip)} />
@@ -174,10 +174,10 @@ function Rhythm() {
             );
           })}
           {looks && (
-            // Its own row on the same columns: words under the first picture, looks under the second.
+            // Its own row on the same columns: looks under the first picture, words under the second.
             <Looks
               looks={looks}
-              className="grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:mt-4 lg:grid-cols-subgrid lg:items-center lg:*:first:order-last"
+              className="grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:mt-4 lg:grid-cols-subgrid lg:items-center lg:gap-x-8"
             />
           )}
         </div>

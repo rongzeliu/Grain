@@ -19,13 +19,14 @@ export const DATA = {
     "song",
     "songs",
     "music",
-    "instrument"
+    "instrument",
+    "trumpet",
+    "clarinet",
+    "scales",
+    "chords",
+    "chord"
    ],
-   "looseKeywords": [
-    "practice",
-    "practicing",
-    "practise"
-   ],
+   "looseKeywords": [],
    "unitPicks": [
     "15 min",
     "1 song",
@@ -38,7 +39,38 @@ export const DATA = {
    "timedAlone": "Practice for {unit}",
    "counted": "Practice {unit} on {subject}",
    "countedAlone": "Practice {unit}",
-   "rewords": []
+   "rewords": [
+    {
+     "keywords": [
+      "music",
+      "instrument"
+     ],
+     "suggestions": [
+      "Play music for 15 min",
+      "Practice 1 song"
+     ]
+    },
+    {
+     "keywords": [
+      "song",
+      "songs"
+     ],
+     "suggestions": [
+      "Write 1 verse",
+      "Work on 1 song for 20 min"
+     ]
+    },
+    {
+     "keywords": [
+      "sing",
+      "singing"
+     ],
+     "suggestions": [
+      "Sing for 15 min",
+      "Practice 1 song"
+     ]
+    }
+   ]
   },
   {
    "id": "story",
@@ -203,6 +235,74 @@ export const DATA = {
       "Take 5 photos",
       "Edit 1 photo"
      ]
+    },
+    {
+     "keywords": [
+      "video",
+      "videos",
+      "filming",
+      "animate",
+      "animation"
+     ],
+     "suggestions": [
+      "Edit video for 20 min",
+      "Finish 1 short clip"
+     ]
+    },
+    {
+     "keywords": [
+      "knit",
+      "knitting",
+      "crochet",
+      "sew",
+      "sewing",
+      "embroider",
+      "embroidery"
+     ],
+     "suggestions": [
+      "Stitch for 20 min",
+      "Finish 5 rows"
+     ]
+    },
+    {
+     "keywords": [
+      "calligraphy",
+      "lettering"
+     ],
+     "suggestions": [
+      "Practice letters for 15 min",
+      "Fill 1 page"
+     ]
+    },
+    {
+     "keywords": [
+      "design",
+      "designing"
+     ],
+     "suggestions": [
+      "Design for 20 min",
+      "Finish 1 small design"
+     ]
+    },
+    {
+     "keywords": [
+      "art",
+      "artwork",
+      "craft",
+      "crafts",
+      "crafting",
+      "pottery",
+      "ceramics",
+      "sculpt",
+      "sculpture",
+      "woodworking",
+      "collage",
+      "origami"
+     ],
+     "suggestions": [
+      "Make something for 20 min",
+      "Finish 1 small piece"
+     ]
     }
    ]
   },
@@ -247,7 +347,9 @@ export const DATA = {
    "looseKeywords": [
     "build",
     "project",
-    "projects"
+    "projects",
+    "startup",
+    "business"
    ],
    "unitPicks": [
     "1 small task",
@@ -261,7 +363,17 @@ export const DATA = {
    "timedAlone": "Work on a project for {unit}",
    "counted": "Finish {unit} for {subject}",
    "countedAlone": "Finish {unit}",
-   "rewords": []
+   "rewords": [
+    {
+     "keywords": [
+      "side project"
+     ],
+     "suggestions": [
+      "Finish 1 small task",
+      "Work on my side project for 30 min"
+     ]
+    }
+   ]
   },
   {
    "id": "reading",
@@ -285,7 +397,18 @@ export const DATA = {
    "timedAlone": "Read for {unit}",
    "counted": "Read {unit} of {subject}",
    "countedAlone": "Read {unit}",
-   "rewords": []
+   "rewords": [
+    {
+     "keywords": [
+      "news",
+      "articles"
+     ],
+     "suggestions": [
+      "Read 1 article",
+      "Read the news for 10 min"
+     ]
+    }
+   ]
   },
   {
    "id": "study",
@@ -295,6 +418,24 @@ export const DATA = {
     "studying",
     "exam",
     "exams",
+    "finals",
+    "midterm",
+    "midterms",
+    "test prep",
+    "sat",
+    "lsat",
+    "mcat",
+    "lecture",
+    "lectures",
+    "grades",
+    "classes",
+    "school",
+    "mandarin",
+    "chinese",
+    "japanese",
+    "korean",
+    "german",
+    "italian",
     "homework",
     "math",
     "class",
@@ -321,7 +462,73 @@ export const DATA = {
    "timedAlone": "Study for {unit}",
    "counted": "Work through {unit} in {subject}",
    "countedAlone": "Work through {unit}",
-   "rewords": []
+   "rewords": [
+    {
+     "keywords": [
+      "exam",
+      "exams",
+      "finals",
+      "midterm",
+      "midterms",
+      "test prep",
+      "sat",
+      "lsat",
+      "mcat"
+     ],
+     "suggestions": [
+      "Review notes for 25 min",
+      "Do 1 practice test"
+     ]
+    },
+    {
+     "keywords": [
+      "homework"
+     ],
+     "suggestions": [
+      "Do homework for 25 min",
+      "Finish 1 problem set"
+     ]
+    },
+    {
+     "keywords": [
+      "lecture",
+      "lectures"
+     ],
+     "suggestions": [
+      "Watch 1 lecture",
+      "Review lecture notes for 20 min"
+     ]
+    },
+    {
+     "keywords": [
+      "grades",
+      "class",
+      "classes",
+      "school"
+     ],
+     "suggestions": [
+      "Review notes for 20 min",
+      "Finish 1 problem set"
+     ]
+    },
+    {
+     "keywords": [
+      "language",
+      "spanish",
+      "french",
+      "mandarin",
+      "chinese",
+      "japanese",
+      "korean",
+      "german",
+      "italian"
+     ],
+     "suggestions": [
+      "Learn 10 new words",
+      "Practice speaking for 10 min"
+     ]
+    }
+   ]
   },
   {
    "id": "movement",
@@ -345,7 +552,12 @@ export const DATA = {
     "fit",
     "fitter",
     "fitness",
+    "calisthenics",
+    "marathon",
     "stronger",
+    "abs",
+    "better shape",
+    "mobility",
     "swim",
     "swimming",
     "bike",
@@ -358,7 +570,23 @@ export const DATA = {
     "lift",
     "lifting",
     "weights",
-    "cardio"
+    "cardio",
+    "strength",
+    "muscle",
+    "hike",
+    "hiking",
+    "climb",
+    "climbing",
+    "basketball",
+    "soccer",
+    "football",
+    "tennis",
+    "volleyball",
+    "badminton",
+    "hockey",
+    "baseball",
+    "sports",
+    "pilates"
    ],
    "looseKeywords": [
     "active",
@@ -390,10 +618,33 @@ export const DATA = {
     },
     {
      "keywords": [
+      "calisthenics",
+      "stronger",
+      "strength",
+      "muscle",
+      "abs"
+     ],
+     "suggestions": [
+      "Do 10 squats",
+      "Lift weights for 20 min"
+     ]
+    },
+    {
+     "keywords": [
+      "gym"
+     ],
+     "suggestions": [
+      "Go to the gym for 30 min",
+      "Do 3 exercises at the gym"
+     ]
+    },
+    {
+     "keywords": [
       "run",
       "running",
       "jog",
-      "jogging"
+      "jogging",
+      "marathon"
      ],
      "suggestions": [
       "Run 20 min",
@@ -420,6 +671,7 @@ export const DATA = {
       "work out",
       "working out",
       "in shape",
+      "better shape",
       "fit",
       "fitter",
       "fitness",
@@ -456,7 +708,369 @@ export const DATA = {
    "rewords": [
     {
      "keywords": [
-      "sleep"
+      "time on"
+     ],
+     "suggestions": [
+      "No phone for 1 hour",
+      "Phone away by 10 pm"
+     ]
+    },
+    {
+     "keywords": [
+      "wake",
+      "waking",
+      "get up",
+      "out of bed",
+      "morning"
+     ],
+     "suggestions": [
+      "Get up by 7:30 am",
+      "Alarm across the room by 10 pm"
+     ]
+    },
+    {
+     "keywords": [
+      "water",
+      "hydrate",
+      "hydrated"
+     ],
+     "suggestions": [
+      "Drink 1 glass of water at breakfast",
+      "Finish 2 water bottles"
+     ]
+    },
+    {
+     "keywords": [
+      "eat",
+      "eating",
+      "diet",
+      "weight",
+      "snack",
+      "snacks",
+      "sugar"
+     ],
+     "suggestions": [
+      "Cook 1 meal at home",
+      "Eat 2 pieces of fruit"
+     ]
+    },
+    {
+     "keywords": [
+      "cook",
+      "cooking",
+      "meal prep"
+     ],
+     "suggestions": [
+      "Cook 1 meal at home",
+      "Try 1 new recipe"
+     ]
+    },
+    {
+     "keywords": [
+      "bake",
+      "baking"
+     ],
+     "suggestions": [
+      "Bake 1 thing",
+      "Try 1 new recipe"
+     ]
+    },
+    {
+     "keywords": [
+      "family",
+      "parents",
+      "mom",
+      "dad"
+     ],
+     "suggestions": [
+      "Call family for 10 min",
+      "Have 1 dinner together"
+     ]
+    },
+    {
+     "keywords": [
+      "boyfriend",
+      "girlfriend",
+      "husband",
+      "wife",
+      "partner",
+      "relationship",
+      "date",
+      "dating"
+     ],
+     "suggestions": [
+      "Plan 1 evening together",
+      "Talk for 20 min without phones"
+     ]
+    },
+    {
+     "keywords": [
+      "friend",
+      "friends",
+      "network",
+      "networking",
+      "socialize",
+      "socialise",
+      "social life",
+      "kinder",
+      "nicer",
+      "social",
+      "outgoing",
+      "roommate"
+     ],
+     "suggestions": [
+      "Message 1 person",
+      "Meet 1 person for coffee"
+     ]
+    },
+    {
+     "keywords": [
+      "money",
+      "spend less",
+      "spending",
+      "budget",
+      "budgeting",
+      "invest",
+      "investing"
+     ],
+     "suggestions": [
+      "Save $20",
+      "Log spending for 5 min"
+     ]
+    },
+    {
+     "keywords": [
+      "job",
+      "jobs",
+      "interview",
+      "interviews",
+      "resume",
+      "internship",
+      "internships",
+      "career"
+     ],
+     "suggestions": [
+      "Apply to 1 job",
+      "Edit my resume for 20 min"
+     ]
+    },
+    {
+     "keywords": [
+      "social media",
+      "instagram",
+      "tiktok",
+      "youtube",
+      "channel",
+      "followers",
+      "audience"
+     ],
+     "suggestions": [
+      "Post 1 thing",
+      "Plan posts for 20 min"
+     ]
+    },
+    {
+     "keywords": [
+      "clean",
+      "tidy",
+      "declutter",
+      "organized",
+      "organised",
+      "organize",
+      "organise",
+      "chores",
+      "room",
+      "house"
+     ],
+     "suggestions": [
+      "Tidy for 10 min",
+      "Clear 1 shelf"
+     ]
+    },
+    {
+     "keywords": [
+      "productive",
+      "productivity",
+      "focus",
+      "focused",
+      "procrastinating",
+      "discipline",
+      "disciplined",
+      "my time",
+      "consistent",
+      "harder",
+      "habit",
+      "habits",
+      "life together"
+     ],
+     "suggestions": [
+      "Do my top task for 25 min",
+      "Finish 1 thing I've put off"
+     ]
+    },
+    {
+     "keywords": [
+      "stress",
+      "stressed",
+      "relax",
+      "rest",
+      "unwind",
+      "mindful",
+      "calm",
+      "calmer",
+      "self care",
+      "selfcare",
+      "myself",
+      "anxiety",
+      "patient"
+     ],
+     "suggestions": [
+      "Take 10 slow breaths",
+      "Sit outside for 10 min"
+     ]
+    },
+    {
+     "keywords": [
+      "confident",
+      "confidence"
+     ],
+     "suggestions": [
+      "Speak up once in a group",
+      "Begin 1 conversation"
+     ]
+    },
+    {
+     "keywords": [
+      "happy",
+      "happier",
+      "grateful",
+      "gratitude",
+      "present",
+      "positive"
+     ],
+     "suggestions": [
+      "Write down 3 good things",
+      "Take 10 slow breaths"
+     ]
+    },
+    {
+     "keywords": [
+      "fun",
+      "hobby",
+      "hobbies"
+     ],
+     "suggestions": [
+      "Spend 20 min on a hobby",
+      "Try 1 new thing"
+     ]
+    },
+    {
+     "keywords": [
+      "outside",
+      "nature"
+     ],
+     "suggestions": [
+      "Walk outside for 15 min",
+      "Sit outside for 10 min"
+     ]
+    },
+    {
+     "keywords": [
+      "skincare"
+     ],
+     "suggestions": [
+      "Do skincare for 5 min",
+      "Wash my face once before bed"
+     ]
+    },
+    {
+     "keywords": [
+      "duolingo"
+     ],
+     "suggestions": [
+      "Do 1 lesson",
+      "Duolingo for 10 min"
+     ]
+    },
+    {
+     "keywords": [
+      "research"
+     ],
+     "suggestions": [
+      "Read 1 paper",
+      "Research for 25 min"
+     ]
+    },
+    {
+     "keywords": [
+      "leetcode"
+     ],
+     "suggestions": [
+      "Solve 1 problem",
+      "Leetcode for 25 min"
+     ]
+    },
+    {
+     "keywords": [
+      "chess"
+     ],
+     "suggestions": [
+      "Play 1 game of chess",
+      "Solve 5 chess puzzles"
+     ]
+    },
+    {
+     "keywords": [
+      "garden",
+      "gardening"
+     ],
+     "suggestions": [
+      "Garden for 15 min",
+      "Weed 1 bed"
+     ]
+    },
+    {
+     "keywords": [
+      "pray",
+      "prayer"
+     ],
+     "suggestions": [
+      "Pray for 5 min",
+      "Read 1 prayer"
+     ]
+    },
+    {
+     "keywords": [
+      "speaking",
+      "presenting"
+     ],
+     "suggestions": [
+      "Rehearse 1 talk",
+      "Practice speaking for 10 min"
+     ]
+    },
+    {
+     "keywords": [
+      "smoking",
+      "vaping",
+      "drinking",
+      "stop",
+      "quit",
+      "coffee",
+      "caffeine",
+      "alcohol",
+      "soda"
+     ],
+     "suggestions": [
+      "Go 1 day without",
+      "Wait 10 min when the urge comes"
+     ]
+    },
+    {
+     "keywords": [
+      "sleep",
+      "bed",
+      "bedtime"
      ],
      "suggestions": [
       "Lights out by 11 pm",
@@ -489,7 +1103,7 @@ export const DATA = {
      "keywords": [],
      "suggestions": [
       "Spend 10 min on it",
-      "Finish 1 small part"
+      "Do 1 small part of it"
      ]
     }
    ]
@@ -555,13 +1169,98 @@ export const DATA = {
     "gym"
    ],
    "action": "Go to the gym"
+  },
+  {
+   "keywords": [
+    "hike",
+    "hiking"
+   ],
+   "action": "Hike"
+  },
+  {
+   "keywords": [
+    "climb",
+    "climbing"
+   ],
+   "action": "Climb"
+  },
+  {
+   "keywords": [
+    "pilates"
+   ],
+   "action": "Do pilates"
+  },
+  {
+   "keywords": [
+    "sports"
+   ],
+   "action": "Play a sport"
+  },
+  {
+   "keywords": [],
+   "action": "Play \\($0)"
+  },
+  {
+   "keywords": [
+    "basketball"
+   ],
+   "action": "Play basketball"
+  },
+  {
+   "keywords": [
+    "soccer"
+   ],
+   "action": "Play soccer"
+  },
+  {
+   "keywords": [
+    "football"
+   ],
+   "action": "Play football"
+  },
+  {
+   "keywords": [
+    "tennis"
+   ],
+   "action": "Play tennis"
+  },
+  {
+   "keywords": [
+    "volleyball"
+   ],
+   "action": "Play volleyball"
+  },
+  {
+   "keywords": [
+    "badminton"
+   ],
+   "action": "Play badminton"
+  },
+  {
+   "keywords": [
+    "hockey"
+   ],
+   "action": "Play hockey"
+  },
+  {
+   "keywords": [
+    "baseball"
+   ],
+   "action": "Play baseball"
   }
  ],
  "fillers": [
   "a",
+  "about",
   "an",
   "at",
   "back",
+  "blog",
+  "blogging",
+  "grow",
+  "launch",
+  "progress",
+  "revise",
   "be",
   "better",
   "bit",
@@ -585,6 +1284,7 @@ export const DATA = {
   "for",
   "get",
   "good",
+  "harder",
   "i",
   "improve",
   "in",
@@ -629,6 +1329,136 @@ export const DATA = {
   "write",
   "writing"
  ],
+ "keptAtTheEnd": [
+  "learning",
+  "writing",
+  "painting",
+  "drawing",
+  "coding",
+  "design"
+ ],
+ "openEndedVerbs": [
+  "be",
+  "become",
+  "stop",
+  "quit",
+  "reduce",
+  "avoid",
+  "grow",
+  "increase",
+  "practice",
+  "practise",
+  "learn",
+  "master",
+  "explore",
+  "develop",
+  "maintain",
+  "stay"
+ ],
+ "quietWords": [
+  "a",
+  "an",
+  "the",
+  "my",
+  "to",
+  "go",
+  "do",
+  "some",
+  "i",
+  "and",
+  "with",
+  "for",
+  "at",
+  "of",
+  "on"
+ ],
+ "bareGoals": [
+  "get abs",
+  "meal prep",
+  "clean",
+  "clean room",
+  "clean house",
+  "clean apartment",
+  "clean up",
+  "tidy",
+  "tidy up",
+  "declutter",
+  "cook",
+  "cooking",
+  "bake",
+  "baking",
+  "garden",
+  "gardening",
+  "network",
+  "networking",
+  "socialize",
+  "socialise",
+  "focus",
+  "relax",
+  "rest",
+  "unwind",
+  "pray",
+  "prayer",
+  "self care",
+  "selfcare",
+  "leetcode",
+  "play chess",
+  "chess",
+  "chores",
+  "budget",
+  "budgeting",
+  "diet",
+  "water",
+  "hydrate",
+  "think",
+  "plan",
+  "planning",
+  "research",
+  "job search",
+  "job hunt",
+  "play",
+  "games",
+  "volunteer",
+  "travel",
+  "see friends",
+  "see family",
+  "family",
+  "friends",
+  "play outside"
+ ],
+ "wishfulEndings": [
+  "more",
+  "less",
+  "better",
+  "often",
+  "regularly",
+  "consistently"
+ ],
+ "oneWordChores": [
+  "laundry",
+  "dishes",
+  "groceries",
+  "trash",
+  "recycling",
+  "vacuum",
+  "mop",
+  "dust",
+  "floss",
+  "vitamins",
+  "meds",
+  "medication",
+  "shower",
+  "dentist",
+  "doctor",
+  "haircut",
+  "taxes",
+  "rent",
+  "church",
+  "therapy",
+  "bank",
+  "store",
+  "vote"
+ ],
  "broadPhrases": [
   "more",
   "less",
@@ -648,7 +1478,50 @@ export const DATA = {
   "get fit",
   "get good",
   "learn to",
-  "in shape"
+  "in shape",
+  "harder",
+  "earlier",
+  "early",
+  "lose weight",
+  "drink water",
+  "make progress",
+  "productive",
+  "organized",
+  "organised",
+  "save money",
+  "spend time",
+  "take care of",
+  "catch up",
+  "keep up",
+  "apply to jobs",
+  "find a job",
+  "get a job",
+  "internship",
+  "social media",
+  "stress",
+  "procrastinating",
+  "mindful",
+  "focus on",
+  "as much as",
+  "habit",
+  "habits",
+  "train for",
+  "organize",
+  "organise",
+  "keep my",
+  "reach out",
+  "hustle",
+  "fewer",
+  "cut down",
+  "cut back",
+  "life together",
+  "pay attention",
+  "prepare for",
+  "get ready for",
+  "eat clean",
+  "gain weight",
+  "make money",
+  "have fun"
  ],
  "bareActivities": [
   "meditate",
@@ -688,30 +1561,20 @@ export const DATA = {
  "units": [
   "km",
   "kilometer",
-  "kilometers",
   "mile",
-  "miles",
-  "meters",
   "lap",
-  "laps",
-  "steps",
   "rep",
-  "reps",
-  "sets",
   "page",
-  "pages",
   "chapter",
-  "chapters",
   "unit",
   "lesson",
-  "lessons",
   "word",
-  "words",
   "song",
-  "songs",
-  "problems"
+  "couple",
+  "few"
  ],
  "errandVerbs": [
+  "attend",
   "buy",
   "order",
   "pay",
@@ -731,6 +1594,8 @@ export const DATA = {
   "walk dog",
   "run errands",
   "run to",
+  "sign up",
+  "hand in",
   "read email",
   "read emails"
  ]

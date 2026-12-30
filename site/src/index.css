@@ -51,6 +51,13 @@
     /* Room for the sticky header above anything scrolled or tabbed to. */
     scroll-padding-top: 5rem;
   }
+  /* No rubber-band past the top or bottom: it opened a flat, empty band beside the page. With a mouse or trackpad
+     only, so phones keep pull-to-refresh. */
+  @media (hover: hover) and (pointer: fine) {
+    html {
+      overscroll-behavior-y: none;
+    }
+  }
   body {
     font-family: var(--font-sans);
     font-size: var(--text-base);

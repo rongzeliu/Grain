@@ -72,20 +72,6 @@ export const BREAKDOWN: Breakdown = {
 
 export const CLIPS: Clip[] = [
   {
-    video: "/demo/week.mp4",
-    webm: "/demo/week.webm",
-    poster: "/demo/week-poster.webp",
-    title: "Weeks that forgive a missed day",
-    caption: "Choose how often, and which days if you like. Missed Wednesday? Log it on Thursday.",
-    still: {
-      src: "/screenshots/weekly-progress.png",
-      webp: "/screenshots/weekly-progress.webp 596w",
-      width: 298,
-      height: 415,
-      alt: "Grain’s Week tab: Run 3 km 2 of 3, Read 15 pages of Dune on Monday, Wednesday and Friday 2 of 3, Practice 1 song on guitar 1 of 4, Finish 1 small task 2 of 2",
-    },
-  },
-  {
     video: "/demo/seal.mp4",
     webm: "/demo/seal.webm",
     poster: "/demo/seal-poster.webp",
@@ -100,6 +86,20 @@ export const CLIPS: Clip[] = [
       narrow: { webp: "/screenshots/sealed-shelf-narrow.webp", width: 672, height: 448 },
     },
   },
+  {
+    video: "/demo/review.mp4",
+    webm: "/demo/review.webm",
+    poster: "/demo/review-poster.webp",
+    title: "Goals that adjust to you",
+    caption: "A new month starts with how each goal went. If one kept slipping, Grain suggests a smaller version, because slow progress is better than none.",
+    still: {
+      src: "/screenshots/month-review.png",
+      webp: "/screenshots/month-review.webp 960w",
+      width: 480,
+      height: 484,
+      alt: "Grain’s review, How December went: 27 of 40 planned sessions done. Run 3 km was done 5 of 12 times, with a suggestion to try 2 times a week or run 2 km.",
+    },
+  },
 ];
 
 /** One look of the desk, with the names the shop uses. All are shot from the same spot. */
@@ -108,8 +108,8 @@ export type Looks = { title: string; caption: string; items: Look[] };
 
 /** Sits in its own row under CLIPS, with its words beside it. */
 export const LOOKS: Looks = {
-  title: "Different desks and windows",
-  caption: "Finishing goals earns coins. Spend them on a new desk, a different jar or another view out the window.",
+  title: "A cozy desk in every season",
+  caption: "The window follows the time of year. Finishing goals earns coins for new desks, jars and views.",
   items: [
     {
       name: "Warm Oak, Golden Summer",
@@ -130,10 +130,10 @@ export const LOOKS: Looks = {
       alt: "The same desk in red cedar, with snow and a lit tree outside",
     },
     {
-      name: "Forest Felt Mat, Winter Snow",
-      src: "/looks/felt-winter.webp",
-      srcSet: "/looks/felt-winter-1100.webp 1100w, /looks/felt-winter.webp 2200w",
-      alt: "The same desk with a green felt mat under the jar, and snow outside",
+      name: "Forest Felt Mat, Spring Rain",
+      src: "/looks/felt-spring.webp",
+      srcSet: "/looks/felt-spring-1100.webp 1100w, /looks/felt-spring.webp 2200w",
+      alt: "The same desk with a green felt mat under the jar, and a pink blossoming tree outside",
     },
   ],
 };

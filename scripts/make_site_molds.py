@@ -63,8 +63,11 @@ while (at := molds_src.find("GoalMold(\n", at)) != -1:
 
 movements = [{"keywords": strings(k), "action": a} for k, a in
              re.findall(rf"\(\[([^\]]*)\], {STRING}\)", molds_src[molds_src.index("static let movements"):molds_src.index("static let fillers")])]
-words = {n: listed(vague_src, n) for n in ("broadPhrases", "bareActivities", "numberWords", "timeUnits", "units", "errandVerbs", "errandPhrases")}
-data = {"molds": molds, "movements": movements, "fillers": listed(molds_src, "fillers"), **words}
+# The ball games are one mapped list in Swift: (["tennis"], "Play tennis").
+games = re.search(r"\] \+ \[([^\]]*)\]\.map \{ \(\[\$0\], \"Play", molds_src).group(1)
+movements += [{"keywords": [g], "action": f"Play {g}"} for g in strings(games)]
+words = {n: listed(vague_src, n) for n in ("openEndedVerbs", "quietWords", "bareGoals", "wishfulEndings", "oneWordChores", "broadPhrases", "bareActivities", "numberWords", "timeUnits", "units", "errandVerbs", "errandPhrases")}
+data = {"molds": molds, "movements": movements, "fillers": listed(molds_src, "fillers"), "keptAtTheEnd": listed(molds_src, "keptAtTheEnd"), **words}
 assert len(molds) >= 9 and all(data.values()) and movements, "couldn't read the Swift sources"
 out = ROOT / "site/src/molds.data.ts"
 out.write_text("// Made by scripts/make_site_molds.py from the app's Swift sources. Don't edit by hand.\n"

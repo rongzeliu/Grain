@@ -12,7 +12,7 @@ const has = (words: string[], phrases: string[]) => {
 const capitalized = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
 
 const isErrand = (words: string[]) =>
-  words.length > 1 && (DATA.errandVerbs.includes(words[0]!) || DATA.errandPhrases.some((p) => `${words.join(" ")} `.startsWith(`${p} `)));
+  words.length > 1 && !has(words, ["pay attention"]) && (DATA.errandVerbs.includes(words[0]!) || DATA.errandPhrases.some((p) => `${words.join(" ")} `.startsWith(`${p} `)));
 
 const isMeasured = (words: string[]) =>
   words.some((w) => /\p{N}/u.test(w) || DATA.numberWords.includes(w) || DATA.units.includes(w) || DATA.timeUnits.includes(w));
@@ -37,8 +37,17 @@ export const moldFor = (text: string): Mold => matching(text) ?? byId("custom");
 
 export function isVague(text: string) {
   const words = wordsOf(text);
-  if (!words.length || isMeasured(words) || isErrand(words)) return false;
-  return has(words, DATA.broadPhrases) || (words.length <= 3 && (!!matching(text) || has(words, DATA.bareActivities)));
+  const last = words.at(-1);
+  if (!last || isMeasured(words)) return false;
+  // "Call my parents more" is a wish, not an errand.
+  if (isErrand(words)) return DATA.wishfulEndings.includes(last);
+  if (has(words, DATA.broadPhrases)) return true;
+  if (words.length > 1 && DATA.openEndedVerbs.includes(words[0]!)) return true;
+  // The words that say something: "Go to the gym" is as bare as "Gym".
+  const telling = words.filter((w) => !DATA.quietWords.includes(w));
+  if (telling.length <= 1) return !DATA.oneWordChores.includes(last);
+  if (DATA.bareGoals.includes(telling.join(" "))) return true;
+  return (telling.length <= 3 && (!!matching(text) || has(words, DATA.bareActivities)));
 }
 
 /** The part of a broad goal worth carrying into the first question. */
@@ -49,7 +58,8 @@ export function subjectOf(mold: Mold, text: string) {
   const words = text.split(/\s+/).filter(Boolean);
   const filler = (w: string) => !bare(w) || DATA.fillers.includes(bare(w).toLowerCase());
   while (words.length && filler(words[0]!)) words.shift();
-  while (words.length && filler(words.at(-1)!)) words.pop();
+  const kept = (w: string) => words.length > 1 && DATA.keptAtTheEnd.includes(w.toLowerCase());
+  while (words.length && filler(words.at(-1)!) && !kept(words.at(-1)!)) words.pop();
   return bare(words.join(" "));
 }
 
@@ -64,6 +74,12 @@ export function actionOf(mold: Mold, rawSubject: string, rawUnit: string) {
 
 export function suggestionsFor(text: string) {
   const mold = moldFor(text), words = wordsOf(text);
+  // Something to do that no list covers ("Improve my handwriting") is timed in its own words.
+  if (mold.id === "custom" && words.length > 1 && ["practice", "practise", "improve", "play", "work"].includes(words[0]!)
+    && !mold.rewords.slice(0, -1).some((r) => has(words, r.keywords))) {
+    const base = capitalized(text.trim());
+    return [`${base} for 10 min`, `${base} for 20 min`];
+  }
   const match = mold.rewords.find((r) => !r.keywords.length || has(words, r.keywords));
   return match?.suggestions ?? mold.unitPicks.slice(0, 2).map((u) => actionOf(mold, subjectOf(mold, text), u));
 }

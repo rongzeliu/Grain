@@ -57,7 +57,7 @@ ffmpeg -i in.mov -vf "scale=1100:-2,fps=30" -c:v libvpx-vp9 -crf 38 -b:v 0 -an h
 Recommended clips:
 
 1. `hero.mp4`: tick a daily goal in the sidebar, the charm falls and settles in the jar, the counter ticks up.
-2. `week.mp4`: the Week tab, logging a session with + and the bar filling. Shown cropped to the left edge of the window, where the sidebar is.
-3. `seal.mp4`: the seal ritual (corking the jar and it flying to the shelf), then click the shelf jar to open the inspector with its category bar and grouped tasks.
+2. `seal.mp4`: the seal ritual (corking the jar and it flying to the shelf), then back to the desk and its fresh jar.
+3. `review.mp4`: the monthly review on its own (480 × 484), taking a smaller target for a goal that kept slipping.
 
 Use the Debug build (its own profile) so your real jars never appear in a recording. The ⌘⇧S seal shortcut there lets you record the ritual mid-month.

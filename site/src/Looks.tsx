@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { Look, Looks as LooksContent } from "./config";
 import { GlassButton } from "./glass";
 
-const SIZES = "(min-width: 1152px) 731px, calc(100vw - 48px)";
+const SIZES = "(min-width: 1152px) 643px, calc(100vw - 48px)";
 const FADE = { duration: 0.5, ease: [0.4, 0, 0.2, 1] } as const;
 
 /** The desk in a few looks, one at a time. The camera never moves, so each look fades in over the last in place. */

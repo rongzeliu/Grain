@@ -5,7 +5,7 @@ const STATES = ["demo", "worst", "one", "empty"] as const;
 const current = () => new URLSearchParams(location.search).get("data") ?? "demo";
 
 export function stressContent(c: Content): Content {
-  const [week, month] = c.clips as [Content["clips"][number], Content["clips"][number]];
+  const [month, review] = c.clips as [Content["clips"][number], Content["clips"][number]];
   switch (current()) {
     case "worst":
       return {
@@ -19,9 +19,9 @@ export function stressContent(c: Content): Content {
         requirements: "macOS 15.0 Sequoia oder neuer (Apple Silicon und Intel, 64-Bit)",
         hero: { ...c.hero, caption: "Hake ein Ziel ab, und sein Glücksbringer fällt in das Glas dieses Monats, wo er bis zum Versiegeln am Monatsende liegen bleibt" },
         clips: [
-          { ...week, title: "Benachrichtigungseinstellungen für Wochenziele", caption: `${week.caption} ${week.caption} ${month.caption}` },
           // A screenshot that fails to load.
           { ...month, title: "Đặng Thị Ngọc Hân's December", caption: "Sealed", still: { ...month.still, src: "/missing.png", webp: "/missing.webp 1100w", narrow: undefined } },
+          { ...review, title: "Benachrichtigungseinstellungen für Wochenziele", caption: `${review.caption} ${review.caption} ${month.caption}` },
         ],
         credits: [
           { group: "3D-Modelle und Oberflächentexturen", items: [
@@ -33,7 +33,7 @@ export function stressContent(c: Content): Content {
         ],
       };
     case "one":
-      return { ...c, clips: [week], looks: null, credits: c.credits.slice(1, 2) };
+      return { ...c, clips: [month], looks: null, credits: c.credits.slice(1, 2) };
     case "empty":
       return { ...c, clips: [], looks: null, credits: [] };
     default:
