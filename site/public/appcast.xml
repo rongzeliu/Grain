@@ -4,19 +4,20 @@
     <title>Grain</title>
     <link>https://grain.robinliu.dev/</link>
     <item>
-      <title>Grain 1.2.1</title>
-      <pubDate>Wed, 30 Dec 2026 18:28:51 +0000</pubDate>
-      <sparkle:version>5</sparkle:version>
-      <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+      <title>Grain 1.3</title>
+      <pubDate>Wed, 30 Dec 2026 22:17:23 +0000</pubDate>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>1.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown">Grain can now update itself.
+      <description sparkle:format="markdown">Keep Grain open in a corner of your screen.
 
-### New in 1.2.1
-- **Check for Updates…** is in the Grain menu. Grain asks before it checks on its own, and nothing about your goals is sent.
-
-This is the last version you need to install by hand.
+### New in 1.3
+- **Small window.** Press **⇧⌘M**, or the new button beside Desk and Shelf, to shrink Grain to the jar and your next goal. Tick it off and the charm drops in as usual. Click the count to see all of today's goals.
+- **No more title bar.** The desk now reaches the top of the window. In focus mode and the small window, the window buttons fade while the pointer is still.
+- **Rename weekly goals.** Click a goal's title in the Week tab.
+- **Fewer accidents in the tutorial.** Return no longer skips past choosing your goals.
 </description>
-      <enclosure url="https://github.com/rongzeliu/Grain/releases/download/v1.2.1/Grain.zip" sparkle:edSignature="Rgl0mnZkpFTpc0WbSMcxR2yVu7REJyYg1b7vC3mnxt6pKKccabqXrlT9RiFgF27jq1xuLPofUiSt5q+G7HmrBA==" length="30256192" type="application/octet-stream" />
+      <enclosure url="https://github.com/rongzeliu/Grain/releases/download/v1.3/Grain.zip" sparkle:edSignature="3XVUXUjCc0ZsoCBIRbLZa09NsO9ksElTaUKVzvwbSTsPWp/oINYHrAevTynuN+Ig/0gP1JEGdCTz/q1AZ9x6AA==" length="30485822" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
