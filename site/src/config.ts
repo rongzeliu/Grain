@@ -9,7 +9,7 @@ export const DOWNLOAD_SIZE = "30\u00a0MB";
 export const REQUIREMENTS = "macOS\u00a015 or later (Apple\u00a0silicon or Intel)";
 export const PRICE = "Free";
 /** Of Grain.zip, as `shasum -a 256` prints it. Update it with every release. */
-export const DOWNLOAD_SHA256 = "a57fb1c258f2bbff20ee9a669165eb8a4fcd6a7e6c06af7682b5040a9f92ff8b";
+export const DOWNLOAD_SHA256 = "126d659bdeab86cd413de5b2929250d1431b3f8d7ccbe8d68787a042b54e83d9";
 
 export const CONTACT = {
   email: "rongzeliu00@gmail.com",
