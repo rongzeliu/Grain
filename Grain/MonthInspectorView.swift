@@ -269,7 +269,7 @@ private struct CloseButton: View {
 }
 
 /// Warm-tinted frosted surface with a hairline edge, matching the goals sidebar.
-private struct FrostedPanel: View {
+struct FrostedPanel: View {
     let cornerRadius: CGFloat
 
     var body: some View {
@@ -281,7 +281,7 @@ private struct FrostedPanel: View {
     }
 }
 
-private struct InspectorHairline: View {
+struct InspectorHairline: View {
     var body: some View {
         Rectangle()
             .fill(GrainUI.ink.opacity(0.10))

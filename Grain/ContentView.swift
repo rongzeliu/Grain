@@ -22,12 +22,15 @@ struct ContentView: View {
     @State private var idleTimer: Task<Void, Never>?
     /// "Break down a new goal", opened from the new month's card.
     @State private var breakdown: GoalMoldView.Request?
+    @State private var showsBrief = false
+    /// The totals by pillar, open above the task counter.
+    @State private var showsTotals = false
     private var jar: JarSceneController { store.jar }
 
     /// Focus mode on the desk with nothing going on: the corner controls step out of the way until the pointer moves.
     private var chromeResting: Bool {
         sidebarCollapsed && pointerIdle && jar.currentView == .desk && store.hasCompletedOnboarding
-            && !ritual.isActive && selectedMonth == nil && !showsShop && !jar.isInspecting
+            && !ritual.isActive && selectedMonth == nil && !showsShop && !showsTotals && !jar.isInspecting
     }
 
     var body: some View {
@@ -72,21 +75,29 @@ struct ContentView: View {
                     .id(month.id)
             }
 
-            if store.needsGoalReview, jar.currentView == .desk, !ritual.isActive {
+            if store.needsGoalReview, jar.currentView == .desk, !ritual.isActive, !showsTotals {
                 NewMonthCard(monthName: store.activeMonthName, hasGoals: !store.weekly.isEmpty,
                              onKeep: { store.markGoalsReviewed() },
-                             onEdit: {
-                                 sidebarCollapsed = false
-                                 sidebarTab = .week
-                                 store.markGoalsReviewed()
-                             },
+                             onReview: { showsBrief = true },
                              onBreakDown: { breakdown = .init() })
+                    .spotlightAnchor(.monthCard)
                     .padding(.bottom, 92)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
             HStack(spacing: 10) {
-                JarCounter(count: store.activeMonthEntries.count, pulse: store.completionPulse)
+                JarCounter(count: store.activeMonthEntries.count, pulse: store.completionPulse, isOpen: $showsTotals)
+                    .overlay(alignment: .top) {
+                        // Stands on the counter's top edge: an alignment guide is lost through the transition.
+                        Color.clear.frame(height: 0).overlay(alignment: .bottom) {
+                            if showsTotals {
+                                PillarTotalsPanel(totals: store.pillarTotals) { showsTotals = false }
+                                    .fixedSize()
+                                    .padding(.bottom, 10)
+                                    .transition(.opacity.combined(with: .offset(y: 6)))
+                            }
+                        }
+                    }
                     .spotlightAnchor(.jarCounter)
                     .opacity(chromeResting ? 0 : 1)
                 if store.needsMonthSeal {
@@ -113,6 +124,18 @@ struct ContentView: View {
                                    onOpenShop: { showsShop = true })
                 }
                 .transition(.opacity)
+            } else if store.needsMonthGuide, !showsBrief, breakdown == nil, anchors[.monthCard] != nil {
+                // The first new month: the guide starts on its card and goes on in the brief.
+                GeometryReader { proxy in
+                    Spotlight(rect: anchors[.monthCard].map { proxy[$0] }, side: .above,
+                              stop: 1, count: MonthBriefView.guideLength,
+                              title: "A fresh start every month",
+                              message: "Last month's jar is on the shelf. Take a minute to see how your goals went before you go on.",
+                              skipTitle: "Not now", nextTitle: "Show me",
+                              onSkip: { store.completeMonthGuide() }, onNext: { showsBrief = true })
+                }
+                .environment(\.colorScheme, .light)
+                .transition(.opacity)
             }
         }
         .environment(coinFlights)
@@ -123,6 +146,13 @@ struct ContentView: View {
                 store.markGoalsReviewed()
             }
         }
+        .sheet(isPresented: $showsBrief) {
+            MonthBriefView(store: store, showsGuide: store.needsMonthGuide) {
+                sidebarCollapsed = false
+                sidebarTab = .week
+            }
+            .onDisappear { store.completeMonthGuide() }
+        }
         // Any pointer movement brings the controls back; in focus mode they rest again after a few still seconds.
         .onContinuousHover { _ in noteActivity() }
         .animation(.easeInOut(duration: 0.8), value: chromeResting)
@@ -131,8 +161,15 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.4), value: ritual.isActive)
         .animation(.snappy(duration: 0.3), value: store.needsMonthSeal)
         .animation(.easeOut(duration: 0.35), value: store.needsGoalReview)
+        .animation(.easeInOut(duration: 0.35), value: store.hasSeenMonthGuide)
+        .animation(.easeOut(duration: 0.18), value: showsTotals)
+        .onChange(of: ritual.isActive) { _, active in if active { showsTotals = false } }
         .background {
-            if jar.selectedMonthID != nil {
+            if showsTotals {
+                Button("") { showsTotals = false }
+                    .keyboardShortcut(.cancelAction)
+                    .hidden()
+            } else if jar.selectedMonthID != nil {
                 Button("") { jar.selectMonth(nil) }
                     .keyboardShortcut(.cancelAction)
                     .hidden()
@@ -238,14 +275,13 @@ private struct SealButton: View {
     }
 }
 
-/// A new month on the desk: keep the weekly goals as they are, open the Week tab to change them, or break down a
-/// new one alongside them. Small and
-/// above the jar counter, so nothing waits on it; the shelf's sealed jars are never touched by either choice.
+/// A new month on the desk: look back at the weekly goals and adjust them, keep them as they are, or break down a
+/// new one alongside them. Small and above the jar counter, so nothing waits on it; the shelf's sealed jars are never touched by either choice.
 private struct NewMonthCard: View {
     let monthName: String
     let hasGoals: Bool
     let onKeep: () -> Void
-    let onEdit: () -> Void
+    let onReview: () -> Void
     let onBreakDown: () -> Void
 
     var body: some View {
@@ -254,7 +290,7 @@ private struct NewMonthCard: View {
                 Text("A fresh jar for \(monthName)")
                     .font(.system(size: 14, weight: .regular, design: .serif))
                     .foregroundStyle(GrainUI.ink.opacity(0.88))
-                Text(hasGoals ? "Keep your weekly goals, or change them for the month?" : "Start with something small this month?")
+                Text(hasGoals ? "See how your weekly goals went, and adjust them?" : "Start with something small this month?")
                     .font(.system(size: 11.5))
                     .foregroundStyle(GrainUI.ink.opacity(0.55))
                 TextLink(title: "+ Break down a new goal", size: 11.5, action: onBreakDown)
@@ -262,8 +298,8 @@ private struct NewMonthCard: View {
             }
             HStack(spacing: 8) {
                 if hasGoals {
-                    CardButton(title: "Edit goals", prominent: false, action: onEdit)
-                    CardButton(title: "Keep", prominent: true, action: onKeep)
+                    CardButton(title: "Keep", prominent: false, action: onKeep)
+                    CardButton(title: "Review goals", prominent: true, action: onReview)
                 } else {
                     CardButton(title: "Not now", prominent: false, action: onKeep)
                 }
@@ -316,12 +352,25 @@ private struct NewMonthCard: View {
 /// Quiet count of the keepsakes in the active jar, centered under the scene.
 /// This month's tasks done: every completion counts, even once the jar is full and nothing more drops in.
 /// Each check-off gives the number a small bump, so a completion never goes unanswered.
+/// Clicking it opens the totals by pillar.
 private struct JarCounter: View {
     let count: Int
     /// Changes on every completion.
     let pulse: Int
+    @Binding var isOpen: Bool
+    @State private var isHovering = false
 
     var body: some View {
+        Button { isOpen.toggle() } label: { label }
+            .buttonStyle(.plain)
+            .onHover { isHovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: isHovering)
+            .environment(\.colorScheme, .light)
+            .help(isOpen ? "Close" : "Totals by pillar")
+            .accessibilityHint("Shows totals by pillar")
+    }
+
+    private var label: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Text("\(count)")
                 .font(.system(size: 26, weight: .semibold, design: .rounded))
@@ -343,14 +392,68 @@ private struct JarCounter: View {
         .background {
             let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
             shape.fill(.ultraThinMaterial)
-                .overlay { shape.fill(GrainUI.cream.opacity(0.62)) }
+                .overlay { shape.fill(GrainUI.cream.opacity(isHovering || isOpen ? 0.8 : 0.62)) }
                 .overlay { shape.strokeBorder(GrainUI.ink.opacity(0.10), lineWidth: 0.5) }
                 .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
         }
-        .environment(\.colorScheme, .light)
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .animation(.snappy, value: count)
-        .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// What's been done in each pillar, this month and over every month. It stands just above the task counter.
+private struct PillarTotalsPanel: View {
+    let totals: PillarTotals
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 8) {
+                GridRow {
+                    Text("Tasks done").gridColumnAlignment(.leading)
+                    Text("This month")
+                    Text("All time")
+                }
+                .font(.system(size: 10.5))
+                .foregroundStyle(GrainUI.ink.opacity(0.5))
+                ForEach(Pillar.allCases) { pillar in
+                    GridRow {
+                        HStack(spacing: 7) {
+                            PillarDot(pillar: pillar)
+                            Text(pillar.title).font(.system(size: 12))
+                        }
+                        number(totals.month[pillar] ?? 0)
+                        number(totals.allTime[pillar] ?? 0)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                InspectorHairline().gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    Text("Total").font(.system(size: 12, weight: .medium))
+                    number(totals.month.values.reduce(0, +))
+                    number(totals.allTime.values.reduce(0, +))
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .foregroundStyle(GrainUI.ink.opacity(0.85))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .fixedSize()
+        .background { FrostedPanel(cornerRadius: 14) }
+        // Reaches down over the counter, whose own click closes the panel.
+        .background { OutsideClickReader(onClick: onClose).padding(.bottom, -64) }
+        .environment(\.colorScheme, .light)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Totals by pillar")
+    }
+
+    private func number(_ value: Int) -> some View {
+        Text("\(value)")
+            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(GrainUI.ink.opacity(value == 0 ? 0.35 : 0.8))
     }
 }
 

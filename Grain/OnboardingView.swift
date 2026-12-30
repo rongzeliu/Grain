@@ -200,6 +200,8 @@ private struct PaperGrain: View {
 /// The desk elements the tour points at.
 nonisolated enum SpotlightTarget: Hashable {
     case sidebar, viewToggle, coins, jarCounter
+    // The first new month's guide: its card, then the first goal, its advice and the Start button in the brief.
+    case monthCard, briefGoal, briefAdvice, briefStart
 }
 
 struct SpotlightAnchorKey: PreferenceKey {
@@ -1975,6 +1977,8 @@ private struct GoalsSlide: View {
     /// Something broad to break down, and the mold it opens.
     @State private var vagueText = ""
     @State private var breakdown: GoalMoldView.Request?
+    /// The row being broken down, which the shaped goal replaces; nil adds it.
+    @State private var reshaping: UUID?
     static let entranceDuration = 0.3 + 0.75 + 0.6 + 0.5
 
     static let maxGoals = 8
@@ -1983,7 +1987,7 @@ private struct GoalsSlide: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 SlideTitle("Pick a weekly goal for a pillar")
-                Text("Repeats weekly in Today until done.")
+                Text("Repeats weekly in Today until done. You can adjust it every month.")
                     .font(.system(size: 13.5))
                     .foregroundStyle(GrainUI.ink.opacity(0.62))
                     .fixedSize(horizontal: false, vertical: true)
@@ -2023,7 +2027,11 @@ private struct GoalsSlide: View {
                     let id = goal.id
                     StarterRow(goal: $goal, focus: $focusedGoal,
                                pickerOpen: Binding(get: { openPicker == id }, set: { openPicker = $0 ? id : nil }),
-                               onRemove: goals.count > 1 ? { remove(id) } : nil)
+                               onRemove: goals.count > 1 ? { remove(id) } : nil,
+                               onBreakDown: { key in
+                                   reshaping = id
+                                   breakdown = .init(text: goal.title, moldKey: key, pillar: goal.pillar)
+                               })
                         .zIndex(openPicker == id ? 1 : 0)  // its picker floats over the rows below
                         .transition(.opacity.combined(with: .offset(y: -4)))
                     OnboardingHairline()
@@ -2079,14 +2087,20 @@ private struct GoalsSlide: View {
 
     private func breakDown() {
         guard goals.count < Self.maxGoals else { return }
+        reshaping = nil
         breakdown = .init(text: vagueText, moldKey: GoalMold.matching(vagueText)?.id)
     }
 
     /// The shaped goal joins the list, or takes the place of the suggested starter if nobody has touched it.
     private func take(_ shaped: ShapedGoal) {
-        let goal = GoalStore.StarterGoal(title: shaped.title, pillar: shaped.pillar, target: shaped.target,
+        var goal = GoalStore.StarterGoal(title: shaped.title, pillar: shaped.pillar, target: shaped.target,
                                          days: shaped.days,
                                          firstStep: shaped.firstStep)
+        if let index = goals.firstIndex(where: { $0.id == reshaping }) {
+            goal.id = goals[index].id
+            withAnimation(.easeOut(duration: 0.25)) { goals[index] = goal }
+            return
+        }
         vagueText = ""
         withAnimation(.easeOut(duration: 0.25)) {
             if goals == Array(GoalStore.starterTemplates.prefix(1)) { goals = [goal] } else { goals.append(goal) }
@@ -2119,8 +2133,24 @@ private struct StarterRow: View {
     @Binding var pickerOpen: Bool
     /// Removes the row; nil when it's the only one.
     let onRemove: (() -> Void)?
+    /// Opens the mold for a vague title; what it makes takes this row's place.
+    let onBreakDown: (GoalMold.Key) -> Void
 
     var body: some View {
+        VStack(spacing: 0) {
+            row
+            // The same quiet hint as under the sidebar's goal fields.
+            VagueGoalNudge(text: goal.title, onReword: { title, pillar in
+                goal.title = title
+                if let pillar { goal.pillar = pillar }
+            }, onBreakDown: onBreakDown)
+            .padding(.leading, 120)
+        }
+        .padding(.vertical, 9)
+        .padding(.horizontal, 6)
+    }
+
+    private var row: some View {
         HStack(spacing: 12) {
             OnboardingPillarPicker(pillar: $goal.pillar, isOpen: $pickerOpen)
                 .frame(width: 108, alignment: .leading)
@@ -2149,8 +2179,6 @@ private struct StarterRow: View {
             .opacity(onRemove == nil ? 0 : 1)
             .disabled(onRemove == nil)
         }
-        .padding(.vertical, 9)
-        .padding(.horizontal, 6)
         // A count that no longer fits the chosen days goes back to any day.
         .onChange(of: goal.target) { _, target in
             if !goal.days.isEmpty, goal.days.count != target { goal.days = [] }
@@ -2301,23 +2329,8 @@ private struct SpotlightTour: View {
     let onBack: () -> Void
     let onNext: () -> Void
     let onSkip: () -> Void
-    @State private var calloutHeight: CGFloat = 150
-    @FocusState private var isFocused: Bool
-
-    private enum Side { case right, below, above }
-
-    private static let calloutWidth: CGFloat = 300
-    private static let gap: CGFloat = 46
-    private static let margin: CGFloat = 14
 
     private var target: SpotlightTarget { [.sidebar, .sidebar, .viewToggle, .coins, .jarCounter][stop - 1] }
-    private var side: Side {
-        switch target {
-        case .sidebar, .coins: .right
-        case .viewToggle: .below
-        case .jarCounter: .above
-        }
-    }
     /// What this stop frames. The daily-tasks stop frames just "+ Add goal": the last row of the goals card.
     private var targetRect: CGRect? {
         guard let rect = targets[target] else { return nil }
@@ -2325,20 +2338,84 @@ private struct SpotlightTour: View {
         return CGRect(x: rect.minX + 8, y: rect.maxY - 40, width: rect.width - 16, height: 34)
     }
 
-    /// Stops that ask you to try the highlighted control (until you have).
-    private var invitesTrying: Bool { (stop == 1 && !checkedOff) || stop == 3 }
+    var body: some View {
+        let copy = Self.copy(stop: stop, checkedOff: checkedOff, hasGoals: hasGoals, isOnShelf: isOnShelf)
+        Spotlight(rect: targetRect,
+                  side: target == .viewToggle ? .below : target == .jarCounter ? .above : .right,
+                  // The coin counter lives inside the sidebar: the callout clears the whole panel, not just the counter.
+                  clearing: target == .coins ? (targets[.sidebar]?.maxX ?? 0) + 6 : 0,
+                  // The totals would open under the callout.
+                  letsClicksThrough: target != .jarCounter,
+                  stop: stop, count: OnboardingView.tourLength, title: copy.title, message: copy.message,
+                  // Stops that ask you to try the highlighted control (until you have).
+                  invitesTrying: (stop == 1 && !checkedOff) || stop == 3,
+                  skipTitle: canSkip ? "Skip tour" : nil,
+                  nextTitle: stop == OnboardingView.tourLength ? "Finish" : "Next",
+                  onSkip: onSkip, onBack: stop > 1 ? onBack : nil, onNext: onNext)
+    }
+
+    private static func copy(stop: Int, checkedOff: Bool, hasGoals: Bool, isOnShelf: Bool) -> (title: String, message: String) {
+        switch stop {
+        case 1:
+            if checkedOff { return ("There it is", "Every goal you finish leaves a keepsake in this month's jar.") }
+            return ("Your goals", hasGoals
+                    ? "Tick a goal in Today and watch it drop into the jar."
+                    : "Add a goal here, then tick it. Watch it drop into the jar.")
+        case 2:
+            return ("Daily tasks", "Quick add takes a small task anytime. For something vague, Break down a goal is right beside it.")
+        case 3:
+            if isOnShelf { return ("Your shelf", "Every sealed month stands here. Press ⌘1 to head back to the desk.") }
+            return ("Desk and Shelf", "Click Shelf, or press ⌘2, to see where sealed months go.")
+        case 4:
+            return ("Coins and the shop", "Finished goals earn coins. Spend them on desk upgrades to make this space feel like home.")
+        default:
+            return ("The monthly jar", "This counts the month's tasks. Click it for totals by pillar. When the month ends, cork the jar and it joins your shelf.")
+        }
+    }
+}
+
+/// Everything dims except one framed element, with a leader line to a short callout. The desk tour and the first
+/// new month's guide are both made of these.
+struct Spotlight: View {
+    enum Side { case right, below, above }
+
+    /// What to frame, in this view's coordinates.
+    let rect: CGRect?
+    /// Where the callout goes; nil picks the side with more room, above or below.
+    var side: Side?
+    /// The callout stays right of this, for an element inside a wider panel.
+    var clearing: CGFloat = 0
+    /// Whether the framed element can still be used.
+    var letsClicksThrough = true
+    let stop: Int
+    let count: Int
+    let title: String
+    let message: String
+    var invitesTrying = false
+    /// Nil once it can't be skipped.
+    let skipTitle: String?
+    let nextTitle: String
+    let onSkip: () -> Void
+    var onBack: (() -> Void)?
+    let onNext: () -> Void
+    @State private var calloutHeight: CGFloat = 150
+    @FocusState private var isFocused: Bool
+
+    private static let calloutWidth: CGFloat = 300
+    private static let gap: CGFloat = 46
+    private static let margin: CGFloat = 14
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let hole = targetRect.map { $0.insetBy(dx: -6, dy: -6) }
+            let hole = rect.map { $0.insetBy(dx: -6, dy: -6) }
             let layout = hole.map { calloutLayout(for: $0, in: size) }
             ZStack(alignment: .topLeading) {
                 let scrim = SpotlightScrim(hole: hole ?? .zero)
                 scrim
                     .fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true))
                     // Clicks inside the cutout reach the desk; everywhere else they stop here.
-                    .contentShape(scrim, eoFill: true)
+                    .contentShape(letsClicksThrough ? AnyShape(scrim) : AnyShape(Rectangle()), eoFill: true)
                     .onTapGesture {}
 
                 if let hole, let layout {
@@ -2360,16 +2437,15 @@ private struct SpotlightTour: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
         }
         .animation(.easeInOut(duration: 0.4), value: stop)
-        .animation(.easeInOut(duration: 0.25), value: checkedOff)
-        .animation(.easeInOut(duration: 0.25), value: isOnShelf)
+        .animation(.easeInOut(duration: 0.25), value: title)
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
         .onAppear { isFocused = true }
         .onKeyPress(keys: [.return, .rightArrow, .leftArrow, .escape]) { press in
             switch press.key {
-            case .leftArrow: onBack()
-            case .escape: if canSkip { onSkip() }
+            case .leftArrow: onBack?()
+            case .escape: if skipTitle != nil { onSkip() }
             default: onNext()
             }
             return .handled
@@ -2377,10 +2453,9 @@ private struct SpotlightTour: View {
     }
 
     private var callout: some View {
-        let copy = Self.copy(stop: stop, checkedOff: checkedOff, hasGoals: hasGoals, isOnShelf: isOnShelf)
         // Every card shares one structure: 16 padding all round; a 14pt eyebrow row (TRY IT, the counter); 8 to the
         // title; 6 to the message; 14 to a 28pt row of buttons.
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
                 if invitesTrying {
                     Text("TRY IT")
@@ -2389,38 +2464,38 @@ private struct SpotlightTour: View {
                         .foregroundStyle(GrainUI.honey)
                 }
                 Spacer()
-                Text("\(stop) of \(OnboardingView.tourLength)")
+                Text("\(stop) of \(count)")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(GrainUI.ink.opacity(0.4))
             }
             .frame(height: 14)
-            Text(copy.title)
+            Text(title)
                 .font(.system(size: 20, weight: .medium, design: .serif))
                 .foregroundStyle(GrainUI.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
-            Text(copy.message)
+            Text(message)
                 .font(.system(size: 13.5))
                 .foregroundStyle(GrainUI.ink.opacity(0.75))
                 .lineSpacing(1.5)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
             HStack(spacing: 14) {
-                if canSkip {
-                    Button("Skip tour", action: onSkip)
+                if let skipTitle {
+                    Button(skipTitle, action: onSkip)
                         .buttonStyle(.plain)
                         .font(.system(size: 11.5))
                         .foregroundStyle(GrainUI.ink.opacity(0.5))
                 }
                 Spacer()
-                if stop > 1 {
+                if let onBack {
                     Button("Back", action: onBack)
                         .buttonStyle(.plain)
                         .font(.system(size: 12))
                         .foregroundStyle(GrainUI.ink.opacity(0.6))
                 }
-                PrimaryButton(title: stop == OnboardingView.tourLength ? "Finish" : "Next", compact: true, action: onNext)
+                PrimaryButton(title: nextTitle, compact: true, action: onNext)
             }
             .frame(height: 28)
             .padding(.top, 14)
@@ -2431,37 +2506,16 @@ private struct SpotlightTour: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { calloutHeight = $0 }
     }
 
-    private static func copy(stop: Int, checkedOff: Bool, hasGoals: Bool, isOnShelf: Bool) -> (title: String, message: String) {
-        switch stop {
-        case 1:
-            if checkedOff { return ("There it is", "Every goal you finish leaves a keepsake in this month's jar.") }
-            return ("Your goals", hasGoals
-                    ? "Tick a goal in Today and watch it drop into the jar."
-                    : "Add a goal here, then tick it. Watch it drop into the jar.")
-        case 2:
-            return ("Daily tasks", "Quick add takes a small task anytime. For something vague, Break down a goal is right beside it.")
-        case 3:
-            if isOnShelf { return ("Your shelf", "Every sealed month stands here. Press ⌘1 to head back to the desk.") }
-            return ("Desk and Shelf", "Click Shelf, or press ⌘2, to see where sealed months go.")
-        case 4:
-            return ("Coins and the shop", "Finished goals earn coins. Spend them on desk upgrades to make this space feel like home.")
-        default:
-            return ("The monthly jar", "This tracks your monthly tasks. Your shelf starts empty: when a month ends, cork the jar and it joins the shelf.")
-        }
-    }
-
     /// Where the callout goes and where the leader line runs, given the framed target.
     private func calloutLayout(for hole: CGRect, in size: CGSize) -> (origin: CGPoint, lineStart: CGPoint, lineEnd: CGPoint) {
         let width = Self.calloutWidth, gap = Self.gap, margin = Self.margin
         func clampX(_ x: CGFloat) -> CGFloat { min(max(x, margin), size.width - width - margin) }
         func clampY(_ y: CGFloat) -> CGFloat { min(max(y, margin), size.height - calloutHeight - margin) }
-        switch side {
+        switch side ?? (hole.midY < size.height / 2 ? .below : .above) {
         case .right:
             // The line leaves the frame's right edge (near the top of a tall frame) and meets the callout's title.
             let lineY = hole.height > 160 ? hole.minY + 64 : hole.midY
-            // The coin counter lives inside the sidebar: the callout clears the whole panel, not just the counter.
-            let clearX = target == .coins ? max(hole.maxX, (targets[.sidebar]?.maxX ?? 0) + 6) : hole.maxX
-            let origin = CGPoint(x: clampX(clearX + gap), y: clampY(lineY - 30))
+            let origin = CGPoint(x: clampX(max(hole.maxX, clearing) + gap), y: clampY(lineY - 30))
             let endY = min(max(lineY, origin.y + 12), origin.y + calloutHeight - 12)
             return (origin, CGPoint(x: hole.maxX, y: lineY), CGPoint(x: origin.x, y: endY))
         case .below:
@@ -2574,9 +2628,11 @@ private struct FinaleCard: View {
                 Text("You're all set.")
                     .font(.system(size: 30, weight: .regular, design: .serif))
                     .foregroundStyle(GrainUI.ink)
-                Text("Enjoy Grain.")
-                    .font(.system(size: 15))
+                Text("When the month ends, Grain shows how your goals went and helps you adjust them.")
+                    .font(.system(size: 14))
                     .foregroundStyle(GrainUI.ink.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
                 if coins > 0 {
                     HStack(spacing: 10) {

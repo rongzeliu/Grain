@@ -107,13 +107,19 @@ nonisolated struct GoalMold: Identifiable, Equatable {
             return bare.isEmpty || Self.fillers.contains(bare)
         }
         while let first = words.first, isFiller(first) { words.removeFirst() }
-        while let last = words.last, isFiller(last) { words.removeLast() }
+        while let last = words.last, isFiller(last), !(words.count > 1 && Self.keptAtTheEnd.contains(last.lowercased())) { words.removeLast() }
         return words.joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
     }
 
     /// Two or three concrete ways to say a vague goal.
     func suggestions(for text: String) -> [String] {
         let goal = GoalText(text)
+        // Something to do that no list covers ("Improve my handwriting") is timed in its own words.
+        if id == .custom, let first = goal.words.first, goal.words.count > 1, ["practice", "practise", "improve", "play", "work"].contains(first),
+           !rewords.dropLast().contains(where: { goal.contains(any: $0.keywords) }) {
+            let base = text.trimmingCharacters(in: .whitespacesAndNewlines).capitalizedFirst
+            return ["\(base) for 10 min", "\(base) for 20 min"]
+        }
         if let match = rewords.first(where: { $0.keywords.isEmpty || goal.contains(any: $0.keywords) }) {
             return match.suggestions
         }
@@ -160,12 +166,19 @@ nonisolated extension GoalMold {
         (["stretch", "stretching"], "Stretch"),
         (["lift", "lifting", "weights"], "Lift weights"),
         (["gym"], "Go to the gym"),
-    ]
+        (["hike", "hiking"], "Hike"),
+        (["climb", "climbing"], "Climb"),
+        (["pilates"], "Do pilates"),
+        (["sports"], "Play a sport"),
+    ] + ["basketball", "soccer", "football", "tennis", "volleyball", "badminton", "hockey", "baseball"].map { ([$0], "Play \($0)") }
+
+    /// Words that end a subject as often as they open a goal ("Machine learning").
+    private static let keptAtTheEnd: Set<String> = ["learning", "writing", "painting", "drawing", "coding", "design"]
 
     /// Words trimmed off both ends of a goal when looking for its subject.
     private static let fillers: Set<String> = [
-        "a", "an", "at", "back", "be", "better", "bit", "book", "books", "build", "code", "coding", "consistently", "create", "creating", "creative", "daily",
-        "day", "do", "draw", "drawing", "each", "every", "finish", "for", "get", "good", "i", "improve", "in", "into",
+        "a", "about", "an", "at", "back", "blog", "blogging", "grow", "launch", "progress", "revise", "be", "better", "bit", "book", "books", "build", "code", "coding", "consistently", "create", "creating", "creative", "daily",
+        "day", "do", "draw", "drawing", "each", "every", "finish", "for", "get", "good", "harder", "i", "improve", "in", "into",
         "learn", "learning", "less", "make", "month", "more", "of", "often", "on", "paint", "painting", "play", "playing",
         "practice", "practicing", "practise", "read", "reading", "regularly", "review", "reviewing", "ship", "sketch", "sketching", "some",
         "start", "study", "studying", "the", "to", "try", "up", "want", "week", "with", "work", "working", "write", "writing",
@@ -179,13 +192,16 @@ nonisolated extension GoalMold {
     static let all: [GoalMold] = [
         GoalMold(
             id: .music, category: .creative,
-            keywords: ["guitar", "piano", "violin", "cello", "drums", "bass", "ukulele", "flute", "saxophone", "sing", "singing", "song", "songs", "music", "instrument"],
-            looseKeywords: ["practice", "practicing", "practise"],
+            keywords: ["guitar", "piano", "violin", "cello", "drums", "bass", "ukulele", "flute", "saxophone", "sing", "singing", "song", "songs", "music", "instrument",
+                       "trumpet", "clarinet", "scales", "chords", "chord"],
             subjectPrompt: "What will you practice?", subjectExample: "Guitar, piano",
             unitPrompt: "How much is one session?", unitPicks: ["15 min", "1 song", "1 chord change"],
             firstStepSuggestion: "Pick one song to start with",
             timed: "Practice {subject} for {unit}", timedAlone: "Practice for {unit}",
-            counted: "Practice {unit} on {subject}", countedAlone: "Practice {unit}"),
+            counted: "Practice {unit} on {subject}", countedAlone: "Practice {unit}",
+            rewords: [Reword(keywords: ["music", "instrument"], suggestions: ["Play music for 15 min", "Practice 1 song"]),
+                      Reword(keywords: ["song", "songs"], suggestions: ["Write 1 verse", "Work on 1 song for 20 min"]),
+                      Reword(keywords: ["sing", "singing"], suggestions: ["Sing for 15 min", "Practice 1 song"])]),
         GoalMold(
             id: .story, category: .creative,
             keywords: ["story", "stories", "poem", "poems", "poetry", "novel", "lyrics", "songwriting", "screenplay", "journal", "journaling",
@@ -214,7 +230,14 @@ nonisolated extension GoalMold {
             rewords: [Reword(keywords: ["draw", "drawing", "sketch", "sketching"], suggestions: ["Draw for 20 min", "Finish 1 sketch"]),
                       Reword(keywords: ["paint", "painting"], suggestions: ["Paint for 20 min", "Finish 1 small painting"]),
                       Reword(keywords: ["dance", "dancing"], suggestions: ["Dance for 20 min", "Learn 1 routine"]),
-                      Reword(keywords: ["photo", "photos", "photography"], suggestions: ["Take 5 photos", "Edit 1 photo"])]),
+                      Reword(keywords: ["photo", "photos", "photography"], suggestions: ["Take 5 photos", "Edit 1 photo"]),
+                      Reword(keywords: ["video", "videos", "filming", "animate", "animation"], suggestions: ["Edit video for 20 min", "Finish 1 short clip"]),
+                      Reword(keywords: ["knit", "knitting", "crochet", "sew", "sewing", "embroider", "embroidery"],
+                             suggestions: ["Stitch for 20 min", "Finish 5 rows"]),
+                      Reword(keywords: ["calligraphy", "lettering"], suggestions: ["Practice letters for 15 min", "Fill 1 page"]),
+                      Reword(keywords: ["design", "designing"], suggestions: ["Design for 20 min", "Finish 1 small design"]),
+                      Reword(keywords: ["art", "artwork", "craft", "crafts", "crafting", "pottery", "ceramics", "sculpt", "sculpture", "woodworking", "collage", "origami"],
+                             suggestions: ["Make something for 20 min", "Finish 1 small piece"])]),
         GoalMold(
             id: .writing, category: .projects,
             keywords: ["essay", "blog", "writing"],
@@ -227,12 +250,13 @@ nonisolated extension GoalMold {
         GoalMold(
             id: .project, category: .projects,
             keywords: ["code", "coding", "programming", "ship", "app", "website", "side project", "portfolio"],
-            looseKeywords: ["build", "project", "projects"],
+            looseKeywords: ["build", "project", "projects", "startup", "business"],
             subjectPrompt: "What are you working on?", subjectExample: "My portfolio site, an app",
             unitPrompt: "How much is one session?", unitPicks: ["1 small task", "30 min", "1 fix"],
             firstStepSuggestion: "Write down the next small task",
             timed: "Work on {subject} for {unit}", timedAlone: "Work on a project for {unit}",
-            counted: "Finish {unit} for {subject}", countedAlone: "Finish {unit}"),
+            counted: "Finish {unit} for {subject}", countedAlone: "Finish {unit}",
+            rewords: [Reword(keywords: ["side project"], suggestions: ["Finish 1 small task", "Work on my side project for 30 min"])]),
         GoalMold(
             id: .reading, category: .academic,
             keywords: ["read", "reading", "book", "books"],
@@ -240,21 +264,30 @@ nonisolated extension GoalMold {
             unitPrompt: "How much is one session?", unitPicks: ["15 pages", "1 chapter", "20 min"],
             firstStepSuggestion: "Pick out a book",
             timed: "Read {subject} for {unit}", timedAlone: "Read for {unit}",
-            counted: "Read {unit} of {subject}", countedAlone: "Read {unit}"),
+            counted: "Read {unit} of {subject}", countedAlone: "Read {unit}",
+            rewords: [Reword(keywords: ["news", "articles"], suggestions: ["Read 1 article", "Read the news for 10 min"])]),
         GoalMold(
             id: .study, category: .academic,
-            keywords: ["study", "studying", "exam", "exams", "homework", "math", "class", "course", "language", "spanish", "french"],
+            keywords: ["study", "studying", "exam", "exams", "finals", "midterm", "midterms", "test prep", "sat", "lsat", "mcat", "lecture", "lectures", "grades", "classes", "school", "mandarin",
+                       "chinese", "japanese", "korean", "german", "italian", "homework", "math", "class", "course", "language", "spanish", "french"],
             looseKeywords: ["learn", "learning", "review", "revise"],
             subjectPrompt: "Which subject or class?", subjectExample: "Calculus, Spanish",
             unitPrompt: "How much is one session?", unitPicks: ["25 min", "1 chapter", "1 problem set"],
             firstStepSuggestion: "Gather your notes in one place",
             timed: "Study {subject} for {unit}", timedAlone: "Study for {unit}",
-            counted: "Work through {unit} in {subject}", countedAlone: "Work through {unit}"),
+            counted: "Work through {unit} in {subject}", countedAlone: "Work through {unit}",
+            rewords: [Reword(keywords: ["exam", "exams", "finals", "midterm", "midterms", "test prep", "sat", "lsat", "mcat"], suggestions: ["Review notes for 25 min", "Do 1 practice test"]),
+                      Reword(keywords: ["homework"], suggestions: ["Do homework for 25 min", "Finish 1 problem set"]),
+                      Reword(keywords: ["lecture", "lectures"], suggestions: ["Watch 1 lecture", "Review lecture notes for 20 min"]),
+                      Reword(keywords: ["grades", "class", "classes", "school"], suggestions: ["Review notes for 20 min", "Finish 1 problem set"]),
+                      Reword(keywords: ["language", "spanish", "french", "mandarin", "chinese", "japanese", "korean", "german", "italian"],
+                             suggestions: ["Learn 10 new words", "Practice speaking for 10 min"])]),
         GoalMold(
             id: .movement, category: .fitness,
             keywords: ["run", "running", "jog", "jogging", "walk", "walking", "walks", "gym", "exercise", "exercising", "workout",
-                       "workouts", "work out", "working out", "in shape", "fit", "fitter", "fitness", "stronger", "swim", "swimming", "bike", "biking",
-                       "cycle", "cycling", "yoga", "stretch", "stretching", "lift", "lifting", "weights", "cardio"],
+                       "workouts", "work out", "working out", "in shape", "fit", "fitter", "fitness", "calisthenics", "marathon", "stronger", "abs", "better shape", "mobility", "swim", "swimming", "bike", "biking",
+                       "cycle", "cycling", "yoga", "stretch", "stretching", "lift", "lifting", "weights", "cardio", "strength", "muscle", "hike", "hiking",
+                       "climb", "climbing", "basketball", "soccer", "football", "tennis", "volleyball", "badminton", "hockey", "baseball", "sports", "pilates"],
             looseKeywords: ["active", "healthy", "healthier"],
             subjectPrompt: "How will you move?", subjectExample: "Run, walk, lift weights",
             unitPrompt: "How much is one session?", unitPicks: ["20 min", "30 min", "3 km"],
@@ -262,9 +295,11 @@ nonisolated extension GoalMold {
             timed: "{subject} for {unit}", timedAlone: "Work out for {unit}",
             counted: "{subject} {unit}", countedAlone: "Cover {unit}",
             rewords: [Reword(keywords: ["eat", "eating"], suggestions: ["Cook 1 meal at home", "Eat 2 pieces of fruit"]),
-                      Reword(keywords: ["run", "running", "jog", "jogging"], suggestions: ["Run 20 min", "Run 3 km"]),
+                      Reword(keywords: ["calisthenics", "stronger", "strength", "muscle", "abs"], suggestions: ["Do 10 squats", "Lift weights for 20 min"]),
+                      Reword(keywords: ["gym"], suggestions: ["Go to the gym for 30 min", "Do 3 exercises at the gym"]),
+                      Reword(keywords: ["run", "running", "jog", "jogging", "marathon"], suggestions: ["Run 20 min", "Run 3 km"]),
                       Reword(keywords: ["walk", "walking", "walks"], suggestions: ["Walk 20 min", "Walk 2 km"]),
-                      Reword(keywords: ["exercise", "exercising", "workout", "workouts", "work out", "working out", "in shape", "fit", "fitter",
+                      Reword(keywords: ["exercise", "exercising", "workout", "workouts", "work out", "working out", "in shape", "better shape", "fit", "fitter",
                                         "fitness", "stronger", "cardio", "active", "healthy", "healthier"],
                              suggestions: ["30 min walk", "Run 3 km"])]),
         GoalMold(
@@ -273,10 +308,46 @@ nonisolated extension GoalMold {
             unitPrompt: "How long or how many? (optional)", unitPicks: ["10 min", "20 min", "30 min"],
             timed: "{subject} for {unit}", timedAlone: "",
             counted: "{subject} ({unit})", countedAlone: "",
-            rewords: [Reword(keywords: ["sleep"], suggestions: ["Lights out by 11 pm", "No phone for 30 min before bed"]),
+            rewords: [Reword(keywords: ["time on"], suggestions: ["No phone for 1 hour", "Phone away by 10 pm"]),
+                      Reword(keywords: ["wake", "waking", "get up", "out of bed", "morning"], suggestions: ["Get up by 7:30 am", "Alarm across the room by 10 pm"]),
+                      Reword(keywords: ["water", "hydrate", "hydrated"], suggestions: ["Drink 1 glass of water at breakfast", "Finish 2 water bottles"]),
+                      Reword(keywords: ["eat", "eating", "diet", "weight", "snack", "snacks", "sugar"], suggestions: ["Cook 1 meal at home", "Eat 2 pieces of fruit"]),
+                      Reword(keywords: ["cook", "cooking", "meal prep"], suggestions: ["Cook 1 meal at home", "Try 1 new recipe"]),
+                      Reword(keywords: ["bake", "baking"], suggestions: ["Bake 1 thing", "Try 1 new recipe"]),
+                      Reword(keywords: ["family", "parents", "mom", "dad"], suggestions: ["Call family for 10 min", "Have 1 dinner together"]),
+                      Reword(keywords: ["boyfriend", "girlfriend", "husband", "wife", "partner", "relationship", "date", "dating"],
+                             suggestions: ["Plan 1 evening together", "Talk for 20 min without phones"]),
+                      Reword(keywords: ["friend", "friends", "network", "networking", "socialize", "socialise", "social life", "kinder", "nicer", "social", "outgoing", "roommate"],
+                             suggestions: ["Message 1 person", "Meet 1 person for coffee"]),
+                      Reword(keywords: ["money", "spend less", "spending", "budget", "budgeting", "invest", "investing"], suggestions: ["Save $20", "Log spending for 5 min"]),
+                      Reword(keywords: ["job", "jobs", "interview", "interviews", "resume", "internship", "internships", "career"], suggestions: ["Apply to 1 job", "Edit my resume for 20 min"]),
+                      Reword(keywords: ["social media", "instagram", "tiktok", "youtube", "channel", "followers", "audience"],
+                             suggestions: ["Post 1 thing", "Plan posts for 20 min"]),
+                      Reword(keywords: ["clean", "tidy", "declutter", "organized", "organised", "organize", "organise", "chores", "room", "house"],
+                             suggestions: ["Tidy for 10 min", "Clear 1 shelf"]),
+                      Reword(keywords: ["productive", "productivity", "focus", "focused", "procrastinating", "discipline", "disciplined", "my time", "consistent",
+                                        "harder", "habit", "habits", "life together"],
+                             suggestions: ["Do my top task for 25 min", "Finish 1 thing I've put off"]),
+                      Reword(keywords: ["stress", "stressed", "relax", "rest", "unwind", "mindful", "calm", "calmer", "self care", "selfcare", "myself", "anxiety", "patient"],
+                             suggestions: ["Take 10 slow breaths", "Sit outside for 10 min"]),
+                      Reword(keywords: ["confident", "confidence"], suggestions: ["Speak up once in a group", "Begin 1 conversation"]),
+                      Reword(keywords: ["happy", "happier", "grateful", "gratitude", "present", "positive"],
+                             suggestions: ["Write down 3 good things", "Take 10 slow breaths"]),
+                      Reword(keywords: ["fun", "hobby", "hobbies"], suggestions: ["Spend 20 min on a hobby", "Try 1 new thing"]),
+                      Reword(keywords: ["outside", "nature"], suggestions: ["Walk outside for 15 min", "Sit outside for 10 min"]),
+                      Reword(keywords: ["skincare"], suggestions: ["Do skincare for 5 min", "Wash my face once before bed"]),
+                      Reword(keywords: ["duolingo"], suggestions: ["Do 1 lesson", "Duolingo for 10 min"]),
+                      Reword(keywords: ["research"], suggestions: ["Read 1 paper", "Research for 25 min"]),
+                      Reword(keywords: ["leetcode"], suggestions: ["Solve 1 problem", "Leetcode for 25 min"]),
+                      Reword(keywords: ["chess"], suggestions: ["Play 1 game of chess", "Solve 5 chess puzzles"]),
+                      Reword(keywords: ["garden", "gardening"], suggestions: ["Garden for 15 min", "Weed 1 bed"]),
+                      Reword(keywords: ["pray", "prayer"], suggestions: ["Pray for 5 min", "Read 1 prayer"]),
+                      Reword(keywords: ["speaking", "presenting"], suggestions: ["Rehearse 1 talk", "Practice speaking for 10 min"]),
+                      Reword(keywords: ["smoking", "vaping", "drinking", "stop", "quit", "coffee", "caffeine", "alcohol", "soda"], suggestions: ["Go 1 day without", "Wait 10 min when the urge comes"]),
+                      Reword(keywords: ["sleep", "bed", "bedtime"], suggestions: ["Lights out by 11 pm", "No phone for 30 min before bed"]),
                       Reword(keywords: ["phone", "screen", "scroll", "scrolling"], suggestions: ["No phone for 1 hour", "Phone away by 10 pm"]),
                       Reword(keywords: ["meditate", "meditation"], suggestions: ["Meditate for 5 min", "Take 10 slow breaths"]),
-                      Reword(suggestions: ["Spend 10 min on it", "Finish 1 small part"])]),
+                      Reword(suggestions: ["Spend 10 min on it", "Do 1 small part of it"])]),
     ]
 }
 

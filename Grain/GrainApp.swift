@@ -33,6 +33,8 @@ struct GrainApp: App {
             CommandMenu("Debug") {
                 // Debug builds only: replay the first-launch flow (goals and jar are kept).
                 Button("Reset Onboarding") { store.resetOnboarding() }
+                Button("Preview Month Brief") { store.previewMonthBrief() }
+                Button("Preview Month Guide") { store.previewMonthGuide() }
             }
             #endif
         }

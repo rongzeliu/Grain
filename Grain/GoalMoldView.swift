@@ -29,6 +29,8 @@ struct GoalMoldView: View {
         var pillar: Pillar = .fitness
     }
 
+    /// The last step's button.
+    let saveTitle: String
     let onSave: (ShapedGoal) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -58,7 +60,9 @@ struct GoalMoldView: View {
     static let stepCount = 3
 
     /// `initialStep` is for previews and tests.
-    init(request: Request = Request(), initialStep: Int? = nil, onSave: @escaping (ShapedGoal) -> Void) {
+    init(request: Request = Request(), initialStep: Int? = nil, saveTitle: String = "Add goal",
+         onSave: @escaping (ShapedGoal) -> Void) {
+        self.saveTitle = saveTitle
         self.onSave = onSave
         let category = Self.category(for: request.text, fallback: request.pillar)
         // Custom has no prompts of its own to jump to: its category is still worth choosing first.
@@ -274,7 +278,7 @@ struct GoalMoldView: View {
                 quietButton("Back") { go(to: step - 1) }
             }
             Spacer()
-            PrimaryButton(title: step == Self.stepCount - 1 ? "Add goal" : "Continue", compact: true, action: advance)
+            PrimaryButton(title: step == Self.stepCount - 1 ? saveTitle : "Continue", compact: true, action: advance)
                 .keyboardShortcut(confirmsDiscard ? nil : .defaultAction)
                 .disabled(!canContinue)
                 .opacity(canContinue ? 1 : 0.7)

@@ -379,7 +379,7 @@ nonisolated struct DailyPayout: Codable, Equatable {
 
 /// Everything Grain keeps between launches.
 nonisolated struct GrainState: Codable {
-    var version = 7
+    var version = 8
     var daily: [DailyGoal] = []
     var weekly: [WeeklyGoal] = []
     var jarItems: [SavedJarItem] = []
@@ -405,13 +405,16 @@ nonisolated struct GrainState: Codable {
     var equippedShopItems: [ShopCategory: String] = [:]
     /// The month (yyyy-MM) whose weekly goals were last kept or edited at its start (nil: never asked yet).
     var goalsReviewedMonthID: String?
+    /// Every finished week of every weekly goal, oldest first (for the month's brief).
+    var weekLog: [WeekRecord] = []
 
     init(daily: [DailyGoal] = [], weekly: [WeeklyGoal] = [], jarItems: [SavedJarItem] = [],
          lastActiveDate: String? = nil, weekID: String? = nil, activeMonthID: String? = nil,
          activeMonthEntries: [CompletedLogEntry] = [], archivedMonths: [ArchivedMonth] = [],
          coins: Int = 0, dailyPayouts: [String: DailyPayout] = [:], sealedMonthsPaid: [String] = [],
          paidWeeklyQuests: [String] = [], unlockedShopItemIDs: [String] = [],
-         equippedShopItems: [ShopCategory: String] = [:], goalsReviewedMonthID: String? = nil) {
+         equippedShopItems: [ShopCategory: String] = [:], goalsReviewedMonthID: String? = nil,
+         weekLog: [WeekRecord] = []) {
         self.daily = daily
         self.weekly = weekly
         self.jarItems = jarItems
@@ -427,12 +430,13 @@ nonisolated struct GrainState: Codable {
         self.unlockedShopItemIDs = unlockedShopItemIDs
         self.equippedShopItems = equippedShopItems
         self.goalsReviewedMonthID = goalsReviewedMonthID
+        self.weekLog = weekLog
     }
 
     private enum CodingKeys: String, CodingKey {
         case version, daily, weekly, jarItems, lastActiveDate, weekID, activeMonthID, activeMonthEntries, archivedMonths
         case coins, dailyPayouts, sealedMonthsPaid, paidWeeklyQuests
-        case unlockedShopItemIDs, equippedShopItems, goalsReviewedMonthID
+        case unlockedShopItemIDs, equippedShopItems, goalsReviewedMonthID, weekLog
     }
 
     init(from decoder: Decoder) throws {
@@ -457,6 +461,7 @@ nonisolated struct GrainState: Codable {
             ShopCategory(rawValue: key).map { ($0, value) }
         })
         goalsReviewedMonthID = try c.decodeIfPresent(String.self, forKey: .goalsReviewedMonthID)
+        weekLog = try c.decodeIfPresent([WeekRecord].self, forKey: .weekLog) ?? []
         migrateRepeatingDailyGoals(try c.decodeIfPresent([LegacySchedule].self, forKey: .daily) ?? [])
     }
 
@@ -572,6 +577,8 @@ final class GoalStore {
     private(set) var equippedShopItems: [ShopCategory: String]
     /// The month whose weekly goals were kept or edited at its start; see `needsGoalReview`.
     private(set) var goalsReviewedMonthID: String
+    /// How every weekly goal stood at the end of each finished week, oldest first.
+    private(set) var weekLog: [WeekRecord]
     /// Keepsakes the last delete took out of the jar, so undoing it can drop them again.
     @ObservationIgnored private var lastDeletedKeepsakes: [ReleasedKeepsake] = []
     static let overflowCoinsPerDay = 3
@@ -640,8 +647,10 @@ final class GoalStore {
             let replaying = defaults.bool(forKey: Self.onboardingReplayKey)
             if isReturning, !replaying, !defaults.bool(forKey: Self.onboardingKey) { defaults.set(true, forKey: Self.onboardingKey) }
             hasCompletedOnboarding = defaults.bool(forKey: Self.onboardingKey)
+            hasSeenMonthGuide = defaults.bool(forKey: Self.monthGuideKey)
         } else {
             hasCompletedOnboarding = true
+            hasSeenMonthGuide = true
         }
         let current = CalendarDay(now())
         daily = state.daily
@@ -658,6 +667,7 @@ final class GoalStore {
         equippedShopItems = Self.validEquipment(state.equippedShopItems, unlocked: Set(state.unlockedShopItemIDs))
         // Never asked before (a new user, or a save from before the prompt): nothing to review until next month.
         goalsReviewedMonthID = state.goalsReviewedMonthID ?? (state.activeMonthID ?? current.monthID)
+        weekLog = state.weekLog
         jar.showArchivedMonths(state.archivedMonths)
         jar.restoreSavedItems(state.jarItems)
         jar.onContentsChanged = { [weak self] in self?.save() }
@@ -682,11 +692,14 @@ final class GoalStore {
     static let onboardingKey = "hasCompletedOnboarding"
     static let onboardingReplayKey = "onboardingReplayRequested"
     static let starterCoinsKey = "hasClaimedStarterCoins"
+    static let monthGuideKey = "hasSeenMonthGuide"
     /// The welcome gift: enough for any one item in the shop.
     static let starterCoins = 15
 
     /// False only for a brand-new user (no goals, no history) until the first-launch flow is finished or skipped.
     private(set) var hasCompletedOnboarding: Bool
+    /// The one-time guide to adjusting goals, shown the first time a new month can be reviewed.
+    private(set) var hasSeenMonthGuide: Bool
 
     /// One goal chosen in the first-launch flow.
     struct StarterGoal: Identifiable, Equatable {
@@ -741,7 +754,9 @@ final class GoalStore {
     /// it's finished or skipped.
     func resetOnboarding() {
         hasCompletedOnboarding = false
+        hasSeenMonthGuide = false
         onboardingDefaults?.set(false, forKey: Self.onboardingKey)
+        onboardingDefaults?.set(false, forKey: Self.monthGuideKey)
         onboardingDefaults?.set(true, forKey: Self.onboardingReplayKey)
     }
 
@@ -802,6 +817,7 @@ final class GoalStore {
             changed = true
         }
         if previousWeek != current.weekID {
+            if previousWeek < current.weekID { recordWeek(previousWeek, endingIn: CalendarDay.weekEndMonthID(forDay: previousDay)) }
             for index in weekly.indices {
                 weekly[index].completedCount = 0
                 weekly[index].manualCount = 0
@@ -819,6 +835,16 @@ final class GoalStore {
         expireUndo()  // a goal deleted yesterday would come back stale
         logger.info("Rolled over from \(previousDay, privacy: .public) to \(current.key, privacy: .public)")
         save()
+    }
+
+    /// Keeps how each weekly goal did in the week that just ended. A goal's first week isn't held against it, and
+    /// weeks Grain was never opened in leave no record.
+    private func recordWeek(_ week: String, endingIn month: String) {
+        for goal in weekly where goal.createdWeekID != week {
+            guard !weekLog.contains(where: { $0.goalID == goal.id && $0.weekID == week }) else { continue }
+            weekLog.append(WeekRecord(goalID: goal.id, title: goal.title, pillar: goal.pillar, weekID: week, monthID: month,
+                                      target: goal.targetCount, done: goal.completedCount))
+        }
     }
 
     // MARK: - Month log
@@ -911,12 +937,111 @@ final class GoalStore {
         hasCompletedOnboarding && !needsMonthSeal && goalsReviewedMonthID != activeMonthID
     }
 
+    /// The first review there's something to adjust in: it comes with a short guide.
+    var needsMonthGuide: Bool { needsGoalReview && !hasSeenMonthGuide && !weekly.isEmpty }
+
+    func completeMonthGuide() {
+        guard !hasSeenMonthGuide else { return }
+        hasSeenMonthGuide = true
+        onboardingDefaults?.set(true, forKey: Self.monthGuideKey)
+    }
+
     /// The weekly goals were kept as they are, or opened to edit, for the active month.
     func markGoalsReviewed() {
         guard goalsReviewedMonthID != activeMonthID else { return }
         goalsReviewedMonthID = activeMonthID
         save()
     }
+
+    /// Each weekly goal with its finished weeks since the last review, the most missed first.
+    var goalReviews: [GoalReview] {
+        let period = weekLog.filter { $0.monthID >= goalsReviewedMonthID && $0.monthID < activeMonthID }
+        let reviews = weekly.map { goal in
+            let records = period.filter { $0.goalID == goal.id }
+            return GoalReview(goal: goal, records: records,
+                              isReplaced: !records.isEmpty && goal.createdWeekID == today.weekID)
+        }
+        // By misses, otherwise in the Week tab's order.
+        return reviews.enumerated().sorted {
+            $0.element.missed != $1.element.missed ? $0.element.missed > $1.element.missed : $0.offset < $1.offset
+        }.map(\.element)
+    }
+
+    /// "How December went", or since when, if more than one month went by.
+    var reviewTitle: String {
+        func name(_ id: String) -> String {
+            ArchivedMonth.names(for: id).fullTitle.split(separator: " ").first.map(String.init) ?? id
+        }
+        let previous = CalendarDay.monthID(before: activeMonthID)
+        return goalsReviewedMonthID < previous ? "How it went since \(name(goalsReviewedMonthID))" : "How \(name(previous)) went"
+    }
+
+    /// Finishes the month's review with the targets chosen in it. Unlike `setTarget`, a smaller target that isn't
+    /// met yet can still earn this week's bonus: cutting down is what the brief advises.
+    func applyReview(targets: [WeeklyGoal.ID: Int]) {
+        rolloverIfNeeded()
+        for index in weekly.indices {
+            guard let target = targets[weekly[index].id]?.clamped(to: Self.targetRange),
+                  weekly[index].targetCount != target else { continue }
+            weekly[index].targetCount = target
+            spendQuestBonusIfMet(weekly[index])
+        }
+        goalsReviewedMonthID = activeMonthID
+        save()
+    }
+
+    /// Turns a goal into a smaller one in place: this week's count and every charm it dropped stay. It counts as new
+    /// this week, so a late start isn't held against it.
+    func replaceWeekly(_ id: WeeklyGoal.ID, with shaped: ShapedGoal) {
+        rolloverIfNeeded()
+        let title = shaped.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let index = weekly.firstIndex(where: { $0.id == id }) else { return }
+        weekly[index].title = title
+        weekly[index].pillar = shaped.pillar
+        weekly[index].targetCount = shaped.target.clamped(to: Self.targetRange)
+        weekly[index].scheduledDays = shaped.days.intersection(Weekdays.all)
+        weekly[index].createdWeekID = today.weekID
+        spendQuestBonusIfMet(weekly[index])
+        if let firstStep = shaped.firstStep { addDaily(title: firstStep, pillar: shaped.pillar) }
+        save()
+    }
+
+    /// An edit that leaves the goal already at its target must not earn the week's bonus with the next session.
+    private func spendQuestBonusIfMet(_ goal: WeeklyGoal) {
+        let key = "\(today.weekID)|\(goal.id.uuidString)"
+        if goal.completedCount >= goal.targetCount, !paidWeeklyQuests.contains(key) { paidWeeklyQuests.append(key) }
+    }
+
+    /// Tasks done per pillar: the active jar's, and those plus every sealed month's.
+    var pillarTotals: PillarTotals {
+        let month = activeMonthEntries.reduce(into: [Pillar: Int]()) { $0[$1.pillar, default: 0] += 1 }
+        let allTime = archivedMonths.reduce(into: month) { $0.merge($1.pillarCounts, uniquingKeysWith: +) }
+        return PillarTotals(month: month, allTime: allTime)
+    }
+
+    #if DEBUG
+    /// Debug: gives the current weekly goals four made-up weeks last month and asks for the review again.
+    func previewMonthBrief() {
+        let month = CalendarDay.monthID(before: activeMonthID)
+        weekLog.removeAll { $0.weekID.hasPrefix("preview") }
+        for (index, goal) in weekly.enumerated() {
+            weekly[index].createdWeekID = nil  // as if it had been around for those weeks
+            for week in 0..<4 {
+                let missed = index % 3 == 0 ? (week == 0 ? 1 : 2) : index % 3 == 1 ? 0 : (week == 3 ? 1 : 0)
+                weekLog.append(WeekRecord(goalID: goal.id, title: goal.title, pillar: goal.pillar, weekID: "preview-\(week)",
+                                          monthID: month, target: goal.targetCount, done: max(0, goal.targetCount - missed)))
+            }
+        }
+        goalsReviewedMonthID = month
+        save()
+    }
+
+    /// Debug: the same, as if it were the first new month.
+    func previewMonthGuide() {
+        hasSeenMonthGuide = false
+        previewMonthBrief()
+    }
+    #endif
 
     // MARK: - Keepsakes and coins
 
@@ -1170,7 +1295,7 @@ final class GoalStore {
 
     // MARK: - Weekly goals
 
-    static let targetRange = 1...14
+    nonisolated static let targetRange = 1...14
 
     /// `scheduledDays` (1 = Sun … 7 = Sat) are the days it appears in Today; empty keeps it a flexible counter.
     func addWeekly(title: String, pillar: Pillar, target: Int, scheduledDays: Set<Int> = []) {
@@ -1330,7 +1455,8 @@ final class GoalStore {
                                activeMonthEntries: activeMonthEntries, archivedMonths: archivedMonths,
                                coins: coins, dailyPayouts: dailyPayouts, sealedMonthsPaid: sealedMonthsPaid,
                                paidWeeklyQuests: paidWeeklyQuests, unlockedShopItemIDs: unlockedShopItemIDs.sorted(),
-                               equippedShopItems: equippedShopItems, goalsReviewedMonthID: goalsReviewedMonthID)
+                               equippedShopItems: equippedShopItems, goalsReviewedMonthID: goalsReviewedMonthID,
+                               weekLog: weekLog)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()

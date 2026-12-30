@@ -256,7 +256,7 @@ private struct TabSwitch: View {
     }
 }
 
-private struct PillarDot: View {
+struct PillarDot: View {
     let pillar: Pillar
     var size: CGFloat = 7
 
@@ -591,7 +591,7 @@ private struct AddGoalRow: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(GrainUI.ink.opacity(0.45))
                             Spacer(minLength: 4)
-                            TargetStepper(target: $target)
+                            WeeklyTargetStepper(target: $target)
                         }
                         HStack(spacing: 10) {
                             Text("Schedule")
@@ -884,7 +884,7 @@ private struct PillarOption: View {
     }
 }
 
-private struct TargetStepper: View {
+struct WeeklyTargetStepper: View {
     @Binding var target: Int
 
     var body: some View {
