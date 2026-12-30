@@ -37,7 +37,6 @@ function typing(text: string, step: number, on: string, ms: number) {
  *  "Try it yourself" hands the same replica over to the visitor's own goal. */
 export function Breakdown({ copy, reducedMotion }: { copy: Copy; reducedMotion: boolean }) {
   const [at, setAt] = useState({ step: 0, ms: 0 });
-  const [paused, setPaused] = useState(false);
   const [seen, setSeen] = useState(false);
   const [own, setOwn] = useState<Draft | null>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -48,7 +47,7 @@ export function Breakdown({ copy, reducedMotion }: { copy: Copy; reducedMotion: 
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const playing = seen && !paused && !reducedMotion && !own;
+  const playing = seen && !reducedMotion && !own;
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(
@@ -94,12 +93,7 @@ export function Breakdown({ copy, reducedMotion }: { copy: Copy; reducedMotion: 
           {own ? (
             <button type="button" onClick={() => setOwn(null)} className={QUIET}>Watch the example</button>
           ) : (
-            <>
-              <button type="button" onClick={() => setOwn(EMPTY)} className={`${SOLID} px-4 py-2.5`}>Try it yourself</button>
-              {!reducedMotion && (
-                <button type="button" onClick={() => setPaused((p) => !p)} className={QUIET}>{paused ? "Play" : "Pause"}</button>
-              )}
-            </>
+            <button type="button" onClick={() => setOwn(EMPTY)} className={`${SOLID} px-4 py-2.5`}>Try it yourself</button>
           )}
         </div>
         {own && <p className="mt-1 text-sm text-ink-muted">What you type stays on this page.</p>}
