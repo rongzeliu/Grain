@@ -424,22 +424,34 @@ struct Checkbox: View {
 
 // MARK: - Week
 
+/// Click the title to rename the goal: Return or a click elsewhere saves, Escape puts the old title back.
 private struct WeeklyRow: View {
     let goal: WeeklyGoal
     let store: GoalStore
     @State private var isHovering = false
+    @State private var isRenaming = false
+    @State private var newTitle = ""
+    @FocusState private var isTitleFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 7) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
-                        // Crossed out once the week's target is met, like a checked Today task.
-                        Text(goal.title)
-                            .font(.system(size: 13))
-                            .foregroundStyle(GrainUI.ink.opacity(isDone ? 0.42 : 0.88))
-                            .strikethrough(isDone, color: GrainUI.ink.opacity(0.35))
-                            .lineLimit(1)
+                        if isRenaming {
+                            titleField
+                        } else {
+                            // Crossed out once the week's target is met, like a checked Today task.
+                            Text(goal.title)
+                                .font(.system(size: 13))
+                                .foregroundStyle(GrainUI.ink.opacity(isDone ? 0.42 : 0.88))
+                                .strikethrough(isDone, color: GrainUI.ink.opacity(0.35))
+                                .lineLimit(1)
+                                .contentShape(Rectangle())
+                                .onTapGesture(perform: startRenaming)
+                                .help("\(goal.title)\nClick to rename")
+                                .accessibilityAction(named: "Rename", startRenaming)
+                        }
                         PillarDot(pillar: goal.pillar)
                             .opacity(isDone ? 0.6 : 1)
                     }
@@ -474,7 +486,17 @@ private struct WeeklyRow: View {
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
         .animation(.snappy(duration: 0.2), value: goal.completedCount)
+        .onChange(of: isTitleFocused) { _, focused in
+            store.isEditingText = focused
+            if !focused { finishRenaming() }
+        }
+        .onDisappear {
+            guard isRenaming else { return }
+            finishRenaming()
+            store.isEditingText = false
+        }
         .contextMenu {
+            Button("Rename", action: startRenaming)
             // A new target counts from now: what's done this week stays done (4/3 reads as over target), its
             // charms stay in the jar, and the change itself earns nothing.
             Menu("Times per Week") {
@@ -490,6 +512,34 @@ private struct WeeklyRow: View {
     }
 
     private var isDone: Bool { goal.completedCount >= goal.targetCount }
+
+    private var titleField: some View {
+        TextField("Weekly goal", text: $newTitle)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .foregroundStyle(GrainUI.ink)
+            .focused($isTitleFocused)
+            .onSubmit(finishRenaming)
+            .onExitCommand {
+                newTitle = goal.title
+                finishRenaming()
+            }
+            .background { OutsideClickReader(onClick: finishRenaming) }
+    }
+
+    private func startRenaming() {
+        newTitle = goal.title
+        isRenaming = true
+        isTitleFocused = true
+    }
+
+    /// Safe to call twice (Return also moves the focus away). A blank title keeps the old one.
+    private func finishRenaming() {
+        guard isRenaming else { return }
+        isRenaming = false
+        isTitleFocused = false
+        store.renameWeekly(goal.id, to: newTitle)
+    }
 }
 
 private struct StepButton: View {

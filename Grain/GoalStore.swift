@@ -1309,6 +1309,15 @@ final class GoalStore {
         save()
     }
 
+    /// Only the title changes: the count, the charms and the month's log stay as they are. A blank title is ignored.
+    func renameWeekly(_ id: WeeklyGoal.ID, to title: String) {
+        rolloverIfNeeded()
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let index = weekly.firstIndex(where: { $0.id == id }), weekly[index].title != title else { return }
+        weekly[index].title = title
+        save()
+    }
+
     /// Changes a weekly goal's target. What's already done this week stays done, and every charm it dropped stays
     /// in the jar: lowered below the count, it simply reads as over target (4/3). The edit itself pays nothing,
     /// and this week's target bonus is spent (paid or not), so the new target earns its bonus from next week.

@@ -31,6 +31,8 @@ struct GoalMoldView: View {
 
     /// The last step's button.
     let saveTitle: String
+    /// Return presses the main button. Off in the tutorial, where moving on takes a click.
+    let returnContinues: Bool
     let onSave: (ShapedGoal) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -61,8 +63,9 @@ struct GoalMoldView: View {
 
     /// `initialStep` is for previews and tests.
     init(request: Request = Request(), initialStep: Int? = nil, saveTitle: String = "Add goal",
-         onSave: @escaping (ShapedGoal) -> Void) {
+         returnContinues: Bool = true, onSave: @escaping (ShapedGoal) -> Void) {
         self.saveTitle = saveTitle
+        self.returnContinues = returnContinues
         self.onSave = onSave
         let category = Self.category(for: request.text, fallback: request.pillar)
         // Custom has no prompts of its own to jump to: its category is still worth choosing first.
@@ -279,7 +282,7 @@ struct GoalMoldView: View {
             }
             Spacer()
             PrimaryButton(title: step == Self.stepCount - 1 ? saveTitle : "Continue", compact: true, action: advance)
-                .keyboardShortcut(confirmsDiscard ? nil : .defaultAction)
+                .keyboardShortcut(confirmsDiscard || !returnContinues ? nil : .defaultAction)
                 .disabled(!canContinue)
                 .opacity(canContinue ? 1 : 0.7)
         }

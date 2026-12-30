@@ -376,10 +376,11 @@ private struct Cutscene: View {
             withAnimation(.easeOut(duration: 0.6).delay(0.75)) { introStage = 2 }
             withAnimation(.easeOut(duration: 0.5).delay(1.35)) { introStage = 3 }
         }
-        // Arrow keys, Space and Return step through the slides (a focused text field keeps its own keys).
+        // Arrow keys, Space and Return step through the slides (a focused text field keeps its own keys). Not past
+        // the goals, though: a Return too many after typing one would finish the setup, so that takes the button.
         .onKeyPress(keys: [.return, .space, .rightArrow, .leftArrow]) { press in
             guard chromeVisible else { introStage = 3; return .handled }  // a key during the opener just finishes it
-            if press.key == .leftArrow { goBack() } else { advance() }
+            if press.key == .leftArrow { goBack() } else if !isLastSlide { advance() }
             return .handled
         }
         .onChange(of: slide) { old, new in
@@ -2018,7 +2019,7 @@ private struct GoalsSlide: View {
             .offset(y: stage >= 2 ? 0 : 6)
             .padding(.bottom, 20)
             .sheet(item: $breakdown) { request in
-                GoalMoldView(request: request, onSave: take)
+                GoalMoldView(request: request, returnContinues: false, onSave: take)
             }
 
             VStack(spacing: 0) {
