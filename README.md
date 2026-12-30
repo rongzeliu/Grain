@@ -33,7 +33,7 @@ Grain is not notarized by Apple yet, so macOS will block it the first time. To i
      then open Grain normally.
    - **System Settings:** open Grain once and dismiss the warning, then go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to the message about Grain.
 
-You only need to do this once per download.
+You only need to do this once. After that, choose **Grain > Check for Updates…** (versions 1.2 and earlier have to be replaced by hand).
 
 ## Building from source
 
@@ -54,7 +54,7 @@ The Debug configuration uses a separate bundle ID (`robinliu.Grain.debug`), so d
 
 ## Privacy
 
-Everything stays on your Mac. There are no accounts, no analytics and no tracking. Your goals and jars are saved in a single file inside the app's sandbox:
+Your goals stay on your Mac. Grain only goes online to look for updates, and asks before it does so on its own. There are no accounts, no analytics and no tracking. Your goals and jars are saved in a single file inside the app's sandbox:
 
 ```
 ~/Library/Containers/robinliu.Grain/Data/Library/Application Support/Grain/state.json

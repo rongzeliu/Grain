@@ -4,14 +4,15 @@
 <plist version="1.0">
 <dict>
 	<!-- Sparkle 2 auto-update.
-	     TODO before the first public release: replace both placeholders below.
-	     SUFeedURL: the public appcast (planned: the Grain-releases repo's GitHub Pages site).
-	     SUPublicEDKey: the public key printed by Sparkle's `generate_keys` (the private key stays in your Keychain).
-	     While SUPublicEDKey is still the placeholder, Grain doesn't start the updater and the menu item stays off. -->
+	     SUFeedURL: the list of releases, site/public/appcast.xml, written by scripts/make_release.py. Installed copies
+	     look here forever, so this address has to keep working.
+	     SUPublicEDKey: checks each update's signature. Its private half is in Robin's Keychain (account robinliu.Grain);
+	     without it, installed copies can't be updated.
+	     SUEnableAutomaticChecks is left out on purpose, so Sparkle asks before it ever checks on its own. -->
 	<key>SUFeedURL</key>
-	<string>https://REPLACE-ME.github.io/Grain-releases/appcast.xml</string>
+	<string>https://grain.robinliu.dev/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>REPLACE_WITH_SPARKLE_PUBLIC_ED_KEY</string>
+	<string>+Puzgh6Ulxqt6jruuCpcqMjFxG6ZA9jvifmOFzr1cSE=</string>
 	<!-- Sandboxed: Sparkle installs through its launcher XPC service. -->
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>

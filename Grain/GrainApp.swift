@@ -23,7 +23,7 @@ struct GrainApp: App {
         .defaultSize(width: 1100, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
-                // Shown only once Info.plist has a real Sparkle feed and key, so a build without them has no dead item.
+                // Left out of Debug builds, which never update themselves, so they have no dead item.
                 if updater.isConfigured {
                     CheckForUpdatesButton()
                 }

@@ -5,22 +5,26 @@ import SwiftUI
 
 /// Sparkle 2's standard updater, created once for the app's lifetime. It checks the appcast named by `SUFeedURL`
 /// in Info.plist, verifies each update with the `SUPublicEDKey` signature, and installs it through Sparkle's
-/// launcher service (the app is sandboxed). It only starts once both keys hold real values, so a build with the
-/// placeholders never shows an updater error.
+/// launcher service (the app is sandboxed). Debug builds never start it: the feed carries the release app, which would
+/// replace the development copy.
 @MainActor
 final class Updater {
     static let shared = Updater()
 
     let controller: SPUStandardUpdaterController
 
-    /// True once Info.plist carries a real feed URL and public key (not the placeholders).
+    /// True in release builds whose Info.plist carries a feed URL and public key.
     let isConfigured: Bool
 
     private init() {
+        #if DEBUG
+        isConfigured = false
+        #else
         let info = Bundle.main.infoDictionary ?? [:]
         let feed = info["SUFeedURL"] as? String ?? ""
         let key = info["SUPublicEDKey"] as? String ?? ""
-        isConfigured = !feed.isEmpty && !key.isEmpty && !feed.contains("REPLACE") && !key.contains("REPLACE")
+        isConfigured = !feed.isEmpty && !key.isEmpty
+        #endif
         controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
         if isConfigured { controller.startUpdater() }
     }
