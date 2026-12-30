@@ -244,7 +244,93 @@ final class JarSceneController {
         }
     }
 
+    /// The room's light and the hour outside.
+    struct Mood {
+        /// Stops of overall exposure.
+        var exposure: CGFloat = 0
+        /// Bloom: how strong, from what brightness, and how it spreads. One blur ends in a visible outline; several,
+        /// each wider than the last, thin out until there's nothing to see. So does no threshold: nothing cuts in.
+        var glow: CGFloat = 0
+        var glowThreshold: CGFloat = 1
+        var glowRadius: CGFloat = 4
+        var glowPasses = 1
+        var glowSpread: CGFloat = 0
+        var saturation: CGFloat = 0.94
+        var vignette: CGFloat = 0.3
+        /// Candlelight over the baked room (0…1).
+        var candle: Float = 0
+        var windowIntensity: CGFloat = 850
+        var fillTemperature: CGFloat = 3600
+        /// 0 leaves the view outside as photographed, 1 is night.
+        var nightfall: Float = 0
+        var bulbGlow: Float = 1
+
+        /// The light's color over the baked room, and over the view outside by day (linear multipliers).
+        var roomTint = SCNVector3(1, 1, 1)
+        var viewTint = SCNVector3(1, 1, 1)
+        /// How softly the view outside is drawn by day.
+        var viewHaze: Float = 0
+
+        /// As baked and photographed, before a season is chosen.
+        static let plain = Mood()
+
+        /// Every season is cozy at its own hour: a candlelit winter night, a soft spring morning, summer's clear
+        /// evening sun and a low amber autumn afternoon. Only winter goes dark outside, where the tree has its lights.
+        static func of(_ season: Season) -> Mood {
+            var mood = Mood()
+            mood.glowThreshold = 0
+            mood.glowRadius = 20
+            mood.glowPasses = 8
+            mood.glowSpread = 2
+            switch season {
+            case .winter:
+                mood.exposure = -0.42
+                mood.glow = 0.35
+                mood.saturation = 1
+                mood.vignette = 0.55
+                mood.candle = 0.9
+                mood.windowIntensity = 420
+                mood.fillTemperature = 2500
+                mood.nightfall = 0.85
+                mood.bulbGlow = 1.6
+            case .spring:
+                mood.exposure = -0.2
+                mood.glow = 0.3
+                mood.saturation = 1.02
+                mood.candle = 0.3
+                mood.fillTemperature = 3400
+                mood.roomTint = SCNVector3(1.05, 0.98, 0.94)
+                mood.viewTint = SCNVector3(1.10, 0.97, 0.93)
+                mood.viewHaze = 0.3
+            case .summer:
+                mood.exposure = -0.1
+                mood.glow = 0.2
+                mood.saturation = 1.04
+                mood.vignette = 0.35
+                mood.candle = 0.35
+                mood.windowIntensity = 950
+                mood.fillTemperature = 3400
+                mood.roomTint = SCNVector3(1.04, 1.0, 0.94)
+                mood.viewTint = SCNVector3(1.16, 1.03, 0.82)
+                mood.viewHaze = 0.08
+            case .autumn:
+                mood.exposure = -0.3
+                mood.glow = 0.34
+                mood.saturation = 1.02
+                mood.vignette = 0.45
+                mood.candle = 0.7
+                mood.windowIntensity = 650
+                mood.fillTemperature = 2800
+                mood.roomTint = SCNVector3(1.08, 0.96, 0.86)
+                mood.viewTint = SCNVector3(1.12, 0.76, 0.50)
+                mood.viewHaze = 0.3
+            }
+            return mood
+        }
+    }
+
     static let appearanceTransition: TimeInterval = 0.3
+    @ObservationIgnored private var mood = Mood.plain
     @ObservationIgnored private var appliedDesk: String?
     @ObservationIgnored private var appliedJar: String?
     @ObservationIgnored private(set) var appliedSeason: Season?
@@ -267,6 +353,7 @@ final class JarSceneController {
         SCNTransaction.begin()
         SCNTransaction.animationDuration = animated ? Self.appearanceTransition : 0
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        if season != appliedSeason { applyMood(.of(season)) }
         if desk != appliedDesk { applyDeskFinish(desk) }
         if jar != appliedJar { applyJarFinish(jar) }
         if season != appliedSeason { applySeason(season, animated: animated) }
@@ -274,6 +361,46 @@ final class JarSceneController {
         appliedDesk = desk
         appliedJar = jar
         appliedSeason = season
+    }
+
+    /// Sets the camera's grade, the live lights and the baked room's candlelight. The window follows in
+    /// `applySeason`.
+    func applyMood(_ mood: Mood) {
+        self.mood = mood
+        if let camera = cameraNode.camera {
+            camera.exposureOffset = mood.exposure
+            camera.bloomIntensity = mood.glow
+            camera.bloomThreshold = mood.glowThreshold
+            camera.bloomBlurRadius = mood.glowRadius
+            camera.bloomIterationCount = mood.glowPasses
+            camera.bloomIterationSpread = mood.glowSpread
+            camera.saturation = mood.saturation
+            camera.vignettingIntensity = mood.vignette
+        }
+        windowLight?.intensity = mood.windowIntensity
+        for name in ["light.fill", "light.shelfFill", "light.flightFill"] {
+            scene.rootNode.childNode(withName: name, recursively: false)?.light?.temperature = mood.fillTemperature
+        }
+        scene.rootNode.enumerateHierarchy { node, _ in
+            for material in node.geometry?.materials ?? [] where material.name?.hasSuffix("_Baked") == true {
+                material.setValue(NSNumber(value: mood.candle), forKey: "candle")
+                material.setValue(NSValue(scnVector3: mood.roomTint), forKey: "roomTint")
+            }
+        }
+    }
+
+    /// The hour outside: nightfall, or daylight in the season's color.
+    private func dressBackdrop(_ material: SCNMaterial) {
+        material.diffuse.mipFilter = .linear
+        guard mood.nightfall > 0 else {
+            material.shaderModifiers = [.fragment: JarSceneProps.softDaylightShader]
+            material.setValue(NSValue(scnVector3: mood.viewTint), forKey: "viewTint")
+            material.setValue(NSNumber(value: mood.viewHaze), forKey: "viewHaze")
+            return
+        }
+        material.shaderModifiers = [.fragment: JarSceneProps.nightfallShader]
+        material.setValue(NSNumber(value: mood.nightfall), forKey: "nightfall")
+        material.setValue(NSNumber(value: mood.bulbGlow), forKey: "bulbGlow")
     }
 
     /// Baked surfaces keep their Cycles lighting and oak grain; a multiply tint turns the wood darker or redder.
@@ -471,11 +598,15 @@ final class JarSceneController {
                 pane.isDoubleSided = true
                 paneMaterialReady = true
             }
-            let tint = season.paneTint
+            // At night a pale pane would fog the view: it takes the dusk's blue instead.
+            let tint = mood.nightfall > 0 ? (color: NSColor(srgbRed: 0.36, green: 0.44, blue: 0.62, alpha: 1), alpha: CGFloat(0.10))
+                : season.paneTint
             pane.diffuse.contents = tint.color
             pane.transparency = tint.alpha
         }
-        JarSceneProps.meshNode(named: "WindowFrost", in: scene.rootNode)?.opacity = season == .winter ? 1 : 0
+        let frost = JarSceneProps.meshNode(named: "WindowFrost", in: scene.rootNode)
+        frost?.opacity = season == .winter ? 1 : 0
+        frost?.geometry?.firstMaterial?.multiply.contents = mood.nightfall > 0 ? JarSceneProps.srgb(0x7C8CB4) : NSColor.white
     }
 
     /// Crossfades the window backdrop to the season's photo and retints the window light to match.
@@ -496,6 +627,7 @@ final class JarSceneController {
         guard let contents else { return }
         guard animated, let geometry = backdrop.geometry?.copy() as? SCNGeometry else {
             material.diffuse.contents = contents
+            dressBackdrop(material)
             return
         }
         // A copy just in front of the backdrop (still behind the window) fades in with the new view, then hands off.
@@ -505,6 +637,7 @@ final class JarSceneController {
         overlay.diffuse.wrapS = material.diffuse.wrapS
         overlay.diffuse.wrapT = material.diffuse.wrapT
         overlay.diffuse.contentsTransform = material.diffuse.contentsTransform
+        dressBackdrop(overlay)
         geometry.materials = [overlay]
         let fade = SCNNode(geometry: geometry)
         fade.name = "backdrop.crossfade"
@@ -518,6 +651,7 @@ final class JarSceneController {
             try? await Task.sleep(for: .seconds(Self.appearanceTransition + 0.05))
             guard self != nil else { return }
             material.diffuse.contents = contents
+            self?.dressBackdrop(material)
             fade.removeFromParentNode()
         }
     }

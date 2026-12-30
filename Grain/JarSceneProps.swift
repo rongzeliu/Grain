@@ -156,17 +156,29 @@ enum JarSceneProps {
     /// A warm cream wash over the baked surfaces (#FFF4E4) for a cozier, less grey room.
     static let bakedTint = srgb(0xFFF4E4)
 
+    /// Candlelight on the baked room: a pool of amber round the desk jar that sinks into a deeper, redder dark with
+    /// distance (centimeters). At 0 the room is drawn exactly as baked.
+    private static let candleBody = """
+        float3 candleAt = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz - float3(10.0, 12.0, 14.0);
+        float candlePool = 1.0 / (1.0 + dot(candleAt, candleAt) / (62.0 * 62.0));
+        float3 candleLight = mix(float3(0.34, 0.20, 0.11), float3(1.30, 1.00, 0.66), candlePool);
+        _output.color.rgb *= mix(float3(1.0), candleLight, candle) * mix(float3(1.0), roomTint, step(0.001, candle));
+        """
+
     /// Lift with a soft shoulder: linear below the knee, then an exponential roll-off toward 1.
     private static let bakedLiftShader = """
         #pragma arguments
         float liftAmount;
         float liftKnee;
+        float candle;
+        float3 roomTint;
         #pragma body
         float3 lifted = _output.color.rgb * liftAmount;
         float3 over = max(lifted - liftKnee, 0.0);
         float headroom = 1.0 - liftKnee;
         _output.color.rgb = min(lifted, liftKnee) + headroom * (1.0 - exp(-over / headroom));
-        """
+
+        """ + candleBody
 
     /// The lift (as above), then a wood finish's grade: contrast in brightness around a mid-tone pivot (so a darker
     /// stain keeps its grain instead of going flat), and saturation. With both at 1 it draws exactly like `bakedLiftShader`.
@@ -178,6 +190,8 @@ enum JarSceneProps {
         float gradeContrast;
         float gradeSaturation;
         float gradePivot;
+        float candle;
+        float3 roomTint;
         #pragma body
         float3 lifted = _output.color.rgb * liftAmount;
         float3 over = max(lifted - liftKnee, 0.0);
@@ -189,6 +203,40 @@ enum JarSceneProps {
         c *= scale;
         luma *= scale;
         _output.color.rgb = max(mix(float3(luma), c, gradeSaturation), 0.0);
+
+        """ + candleBody
+
+    /// Turns the daylight winter photo to nightfall: everything sinks to a deep blue except the tree's warm bulbs,
+    /// which stay lit in a soft halo. A bulb's middle is as white as the snow, so bulbs are found by the warmth
+    /// around them, in a blurred read of the photo (which needs mipmaps). `bulbGlow` 0: a view with no lights in it.
+    static let nightfallShader = """
+        #pragma arguments
+        float nightfall;
+        float bulbGlow;
+        #pragma body
+        float3 day = _output.color.rgb;
+        float luma = dot(day, float3(0.2126, 0.7152, 0.0722));
+        float3 near = u_diffuseTexture.sample(u_diffuseTextureSampler, _surface.diffuseTexcoord, bias(2.5)).rgb;
+        float3 far = u_diffuseTexture.sample(u_diffuseTextureSampler, _surface.diffuseTexcoord, bias(4.5)).rgb;
+        float warmth = smoothstep(0.05, 0.17, near.r - near.b);
+        float bulb = step(0.001, bulbGlow) * warmth * smoothstep(0.35, 0.75, day.r);
+        float halo = smoothstep(0.045, 0.17, far.r - far.b);
+        float3 night = mix(float3(luma), day, 0.55) * float3(0.15, 0.21, 0.38) + float3(0.30, 0.15, 0.045) * halo * bulbGlow;
+        float3 lit = float3(1.0, 0.74, 0.40) * luma * bulbGlow;
+        _output.color.rgb = mix(day, mix(night, lit, bulb), nightfall);
+        """
+
+    /// Daylight at a kinder hour: the photo takes the light's color, and a blurred copy of itself is laid over it like
+    /// haze, so the view is as soft as the room (needs mipmaps).
+    static let softDaylightShader = """
+        #pragma arguments
+        float3 viewTint;
+        float viewHaze;
+        #pragma body
+        float3 near = u_diffuseTexture.sample(u_diffuseTextureSampler, _surface.diffuseTexcoord, bias(3.0)).rgb;
+        float3 c = _output.color.rgb;
+        c = mix(c, 1.0 - (1.0 - c) * (1.0 - near), viewHaze);
+        _output.color.rgb = c * viewTint;
         """
 
     /// Makes the baked Blender meshes show their Cycles lighting as is: unlit, the bake in the diffuse slot
@@ -410,7 +458,21 @@ enum JarSceneProps {
             sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(normals: normals),
                       SCNGeometrySource(textureCoordinates: uvs)],
             elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)])
-        geometry.materials = [matte(ProceduralTextures.kraftLabel(month) ?? srgb(0xC6A678), name: "label.kraft", roughness: 0.95)]
+        let texture: Any = ProceduralTextures.kraftLabel(month) ?? srgb(0xC6A678)
+        let kraft = matte(texture, name: "label.kraft", roughness: 0.95)
+        // The room's glow is added over everything, which lifts dark ink toward the paper. The ink is drawn a little darker than
+        // black to cancel some of it, and the paper gets a faint light of its own, so the month stays easy to read.
+        kraft.emission.contents = texture
+        kraft.emission.intensity = 0.16
+        kraft.shaderModifiers = [.fragment: """
+            float ink = 1.0 - smoothstep(0.03, 0.22, _surface.diffuse.g);
+            _output.color.rgb -= float3(0.085, 0.052, 0.028) * ink * _output.color.a;  // unseen while the label is
+            """]
+        for property in [kraft.diffuse, kraft.emission] {
+            property.mipFilter = .linear
+            property.maxAnisotropy = 8
+        }
+        geometry.materials = [kraft]
         return geometry
     }
 

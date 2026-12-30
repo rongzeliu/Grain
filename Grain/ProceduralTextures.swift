@@ -241,9 +241,10 @@ extension ProceduralTextures {
         return context.makeImage()
     }
 
-    /// Kraft-paper label with a hand-stamped month.
-    static func kraftLabel(_ text: String, width: Int = 256, height: Int = 128) -> CGImage? {
-        guard let context = makeContext(width: width, height: height) else { return nil }
+    /// Kraft-paper label with a hand-stamped month, laid out in `width` × `height` and drawn `scale` times as fine.
+    static func kraftLabel(_ text: String, width: Int = 256, height: Int = 128, scale: Int = 2) -> CGImage? {
+        guard let context = makeContext(width: width * scale, height: height * scale) else { return nil }
+        context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         context.setFillColor(srgb(0.78, 0.65, 0.47))
         context.fill(bounds)
@@ -257,7 +258,7 @@ extension ProceduralTextures {
         let rounded = font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 58) } ?? font
         let attributes: [NSAttributedString.Key: Any] = [
             .font: rounded,
-            .foregroundColor: NSColor(srgbRed: 0.30, green: 0.20, blue: 0.13, alpha: 1),
+            .foregroundColor: NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1),
             .kern: 4,
         ]
         let string = NSAttributedString(string: text, attributes: attributes)
