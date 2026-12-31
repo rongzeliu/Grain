@@ -18,7 +18,7 @@ const ON_TOUCH = "not-pointer-coarse:hidden";
 const OFF_TOUCH = "pointer-coarse:hidden";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const PRIMARY =
-  "press inline-flex items-center gap-3 rounded-[10px] bg-forest px-5 py-3 text-base font-medium text-parchment hover:bg-forest-deep";
+  "press inline-flex items-center gap-3 rounded-[10px] bg-brick px-5 py-3 text-base font-medium text-parchment hover:bg-brick-deep";
 const LINK = "underline decoration-ink/30 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink";
 
 export default function App() {
@@ -702,7 +702,7 @@ function useSendToMac() {
 function CommandLine({ command }: { command: string }) {
   const { copied, copy } = useCopy(command);
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 rounded-[10px] bg-ink py-1.5 pr-1.5 pl-4 text-sm text-parchment">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 rounded-[10px] bg-pine py-1.5 pr-1.5 pl-4 text-sm text-parchment">
       {/* Wraps at its space on a phone, and keeps room for the whole path: Copy drops below it if it must. */}
       <code className="min-w-0 flex-[1_1_23ch] py-1.5 font-mono text-[0.8125rem] leading-6 wrap-anywhere select-all">{command}</code>
       <button

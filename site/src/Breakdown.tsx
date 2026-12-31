@@ -222,7 +222,7 @@ function useTypedExample(on: boolean) {
   return text.slice(0, Math.max(0, Math.floor(count)));
 }
 
-const SOLID = "press rounded-lg bg-forest text-sm font-medium text-parchment enabled:hover:bg-forest-deep disabled:opacity-40";
+const SOLID = "press rounded-lg bg-brick text-sm font-medium text-parchment enabled:hover:bg-brick-deep disabled:opacity-40";
 const QUIET = "press py-2 text-sm text-ink-muted hover:text-ink";
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const PILLARS: Record<string, string> = { fitness: "#859978", academic: "#758a9c", creative: "#c79e5e", projects: "#b8755c", custom: "#b8755c" };
@@ -310,7 +310,7 @@ function Own({ draft, onChange, still }: { draft: Draft; onChange: (d: Draft) =>
             {draft.done ? "In Grain, that just dropped a charm into this month’s jar." : "There it is, small enough to finish. Tick it off."}
           </p>
           <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-            {draft.done && <a href={DOWNLOAD_URL} download className={`${SOLID} px-3 py-1.5 hover:bg-forest-deep pointer-coarse:hidden`}>Download for Mac</a>}
+            {draft.done && <a href={DOWNLOAD_URL} download className={`${SOLID} px-3 py-1.5 hover:bg-brick-deep pointer-coarse:hidden`}>Download for Mac</a>}
             <button type="button" onClick={() => onChange(EMPTY)} className="press py-1 font-medium text-forest underline-offset-4 hover:underline">Try another goal</button>
           </p>
         </div>
@@ -482,7 +482,7 @@ function Mold({ step, ms }: { step: number; ms: number }) {
         <span className="text-ink-muted">Back</span>
         <span
           data-cue="next"
-          className={`rounded-lg px-3 py-1.5 font-medium text-parchment transition duration-100 ${hovered(step, "next", ms) ? "bg-forest-deep" : "bg-forest"} ${unit ? "" : "opacity-40"} ${pressed(step, "next", ms) ? "scale-[0.97]" : ""}`}
+          className={`rounded-lg px-3 py-1.5 font-medium text-parchment transition duration-100 ${hovered(step, "next", ms) ? "bg-brick-deep" : "bg-brick"} ${unit ? "" : "opacity-40"} ${pressed(step, "next", ms) ? "scale-[0.97]" : ""}`}
         >
           {asking ? "Continue" : "Add goal"}
         </span>
