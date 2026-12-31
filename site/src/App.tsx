@@ -13,7 +13,9 @@ const DATA_FOLDER = "~/Library/Containers/robinliu.Grain/Data/Library/Applicatio
 
 /** One column for the whole page, so every section starts on the same line. */
 const PAGE = "mx-auto w-full max-w-[1152px] px-6";
-const TOUCH = "(pointer: coarse)";
+/** Which of the two the page offers is up to CSS, so the prerendered page is right before any script runs. */
+const ON_TOUCH = "not-pointer-coarse:hidden";
+const OFF_TOUCH = "pointer-coarse:hidden";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const PRIMARY =
   "press inline-flex items-center gap-3 rounded-[10px] bg-forest px-5 py-3 text-base font-medium text-parchment hover:bg-forest-deep";
@@ -40,7 +42,6 @@ export default function App() {
 
 function Header() {
   const scrolled = useScrolledPast(8);
-  const touch = useMedia(TOUCH);
   const send = useSendToMac();
   return (
     <header
@@ -50,19 +51,16 @@ function Header() {
     >
       <div className={`${PAGE} flex items-center justify-between gap-4 py-2`}>
         <a href="#" className="flex items-center gap-2 py-2">
-          <img src="/icon.png" alt="" width={36} height={36} className="-ml-1 size-9 shrink-0" />
+          <img src="/icon-72.webp" alt="" width={36} height={36} className="-ml-1 size-9 shrink-0" />
           <span className="text-lg font-medium">Grain</span>
         </a>
         <nav className="flex items-center gap-4 text-sm text-ink-soft sm:gap-6">
           <a href="#features" className="py-3 transition-colors hover:text-ink max-[374px]:hidden">Features</a>
           <a href="#contact" className="py-3 transition-colors hover:text-ink">Help</a>
-          {touch ? (
-            <button type="button" onClick={send.run} className="press py-3 font-medium text-forest">
-              <span aria-live="polite">{send.copied ? "Copied" : "Share"}</span>
-            </button>
-          ) : (
-            <a href={DOWNLOAD_URL} download className="press py-3 font-medium text-forest hover:text-forest-deep">Download</a>
-          )}
+          <button type="button" onClick={send.run} className={`press py-3 font-medium text-forest ${ON_TOUCH}`}>
+            <span aria-live="polite">{send.copied ? "Copied" : "Share"}</span>
+          </button>
+          <a href={DOWNLOAD_URL} download className={`press py-3 font-medium text-forest hover:text-forest-deep ${OFF_TOUCH}`}>Download</a>
         </nav>
       </div>
     </header>
@@ -71,7 +69,6 @@ function Header() {
 
 function Hero() {
   const { hero, version, size, requirements, price } = content;
-  const touch = useMedia(TOUCH);
   const send = useSendToMac();
   return (
     <section className={`${PAGE} pt-10 pb-20 sm:pt-14 lg:pb-28`}>
@@ -86,28 +83,22 @@ function Hero() {
           </p>
         </div>
         <div className="flex flex-col items-start gap-3 text-sm text-ink-soft">
-          {touch ? (
-            <button type="button" onClick={send.run} className={PRIMARY}>
-              <ShareIcon />
-              <span aria-live="polite">{send.copied ? "Link copied" : "Send to your Mac"}</span>
-            </button>
-          ) : (
-            <a href={DOWNLOAD_URL} download className={PRIMARY}>
-              <DownloadIcon />
-              Download for Mac
-            </a>
-          )}
-          {touch ? (
-            <p>
-              {price}. Requires a Mac with {requirements}. You can also{" "}
-              <a href={DOWNLOAD_URL} download className={LINK}>download the {size} zip</a> here.
-            </p>
-          ) : (
-            <p>
-              {price}. Version {version}, {size}. Requires {requirements}.{" "}
-              <a href="#install" className={`${LINK} whitespace-nowrap`}>How to install</a>
-            </p>
-          )}
+          <button type="button" onClick={send.run} className={`${PRIMARY} ${ON_TOUCH}`}>
+            <ShareIcon />
+            <span aria-live="polite">{send.copied ? "Link copied" : "Send to your Mac"}</span>
+          </button>
+          <a href={DOWNLOAD_URL} download className={`${PRIMARY} ${OFF_TOUCH}`}>
+            <DownloadIcon />
+            Download for Mac
+          </a>
+          <p className={ON_TOUCH}>
+            {price}. Requires a Mac with {requirements}. You can also{" "}
+            <a href={DOWNLOAD_URL} download className={LINK}>download the {size} zip</a> here.
+          </p>
+          <p className={OFF_TOUCH}>
+            {price}. Version {version}, {size}. Requires {requirements}.{" "}
+            <a href="#install" className={`${LINK} whitespace-nowrap`}>How to install</a>
+          </p>
         </div>
       </div>
       <figure className="mt-10 sm:mt-12">
@@ -529,7 +520,14 @@ function Footer() {
   );
 }
 
-const hasRecording = (clip: Clip) => recordings.includes(clip.video) || (!!clip.webm && recordings.includes(clip.webm));
+/** The clip's recordings that exist, smallest first: a browser takes the first it can play. */
+const sourcesOf = (clip: Clip) =>
+  [
+    { src: clip.webm, type: 'video/webm; codecs="av01.0.09M.10"' },
+    { src: clip.hevc, type: 'video/mp4; codecs="hvc1.1.6.L123.B0"' },
+    { src: clip.video, type: "video/mp4" },
+  ].filter(({ src }) => src && recordings.includes(src));
+const hasRecording = (clip: Clip) => sourcesOf(clip).length > 0;
 /** The picture's shape, which on a phone is that of its closer crop. Goes with `shape`. */
 const ASPECT = "w-full aspect-(--narrow) sm:aspect-(--wide)";
 const shape = (clip: Clip) => {
@@ -556,11 +554,34 @@ function Frame({ clip, sizes, eager = false, playable = false }: { clip: Clip; s
     // Plays only while on screen.
     const seen = new IntersectionObserver(([entry]) => (entry?.isIntersecting ? play() : el.pause()));
     seen.observe(el);
-    return () => seen.disconnect();
+    // Nothing is fetched until the clip is about to scroll in.
+    const near = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      el.preload = "auto";
+      near.disconnect();
+    }, { rootMargin: "400px 0px" });
+    near.observe(el);
+    return () => {
+      seen.disconnect();
+      near.disconnect();
+    };
   }, [reducedMotion, broken]);
   return (
     <div className={`relative overflow-hidden rounded-xl bg-fold shadow-window ${ASPECT}`} style={shape(clip)}>
       {hasRecording(clip) && !broken ? (
+        <>
+        {/* The first frame, as an ordinary picture under the video: unlike a poster, it can load lazily and come in sizes. */}
+        <img
+          src={clip.poster ?? still.src}
+          srcSet={clip.posterSet}
+          sizes={sizes}
+          alt=""
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : "auto"}
+          decoding="async"
+          draggable={false}
+          className="absolute inset-0 size-full object-cover object-left"
+        />
         <video
           ref={video}
           className="absolute inset-0 size-full object-cover object-left"
@@ -569,14 +590,15 @@ function Frame({ clip, sizes, eager = false, playable = false }: { clip: Clip; s
           muted
           loop
           playsInline
-          preload={eager ? "auto" : "metadata"}
-          poster={clip.poster ?? still.src}
+          preload="none"
+          // With controls, an unloaded video is a grey box, which would hide the picture.
+          poster={reducedMotion ? (clip.poster ?? still.src) : undefined}
           aria-label={still.alt}
           onError={() => setBroken(true)}
         >
-          {clip.webm && recordings.includes(clip.webm) && <source src={clip.webm} type="video/webm" />}
-          {recordings.includes(clip.video) && <source src={clip.video} type="video/mp4" />}
+          {sourcesOf(clip).map(({ src, type }) => <source key={src} src={src} type={type} />)}
         </video>
+        </>
       ) : missing ? (
         <p className="absolute inset-0 grid place-content-center p-6 text-center text-sm text-ink-soft">{still.alt}</p>
       ) : (
@@ -615,6 +637,7 @@ function useScrolledPast(distance: number) {
       return () => window.removeEventListener("scroll", changed);
     },
     () => window.scrollY > distance,
+    () => false,
   );
 }
 
@@ -626,6 +649,7 @@ function useMedia(query: string) {
       return () => list.removeEventListener("change", changed);
     },
     () => window.matchMedia(query).matches,
+    () => false,
   );
 }
 
@@ -661,7 +685,7 @@ function useCopy(text: string) {
 
 /** Grain can't run on a phone, so there the page offers itself: the share sheet, or its link on the clipboard. */
 function useSendToMac() {
-  const url = `${location.origin}/`;
+  const url = import.meta.env.SSR ? "" : `${location.origin}/`;
   const { copied, copy } = useCopy(url);
   const run = async () => {
     if (!navigator.share) return copy();
