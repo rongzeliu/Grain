@@ -109,7 +109,7 @@ function Hero() {
   );
 }
 
-/** Sealing the month and reviewing it, side by side at the same height: each column is as wide as its picture's shape. */
+/** Each feature in its own row, the picture in the wide column and the words beside it, switching sides on the way down. */
 function Rhythm() {
   const { breakdown, clips, looks, corner } = content;
   const [open, setOpen] = useState<Clip | null>(null);
@@ -121,21 +121,22 @@ function Rhythm() {
     lastOpen.current = open;
   }, [open]);
   const reducedMotion = useMedia(REDUCED_MOTION);
-  const columns = clips.map(({ still }) => `minmax(0, ${(still.width / still.height).toFixed(4)}fr)`).join(" ");
+  const columns = "minmax(0, 1.52fr) minmax(0, 1fr)";
+  const flipped = "minmax(0, 1fr) minmax(0, 1.52fr)";
   return (
     <section id="features" className={`${PAGE} pb-20 lg:pb-28`}>
       <Breakdown copy={breakdown} reducedMotion={reducedMotion} />
       {clips.length > 0 && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-16 lg:grid-cols-(--columns)" style={{ "--columns": columns } as CSSProperties}>
-          {clips.map((clip) => {
-            const tall = clip.still.height > clip.still.width;
-            const layout = tall
-              ? "grid grid-cols-[minmax(0,1fr)] gap-6 sm:max-lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] sm:max-lg:items-center sm:max-lg:gap-8 lg:content-start"
-              : "grid grid-cols-[minmax(0,1fr)] content-start gap-6";
-            const frame = <Frame clip={clip} sizes={tall ? "(min-width: 640px) 480px, calc(100vw - 48px)" : "(min-width: 1152px) 643px, calc(100vw - 48px)"} />;
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-16 lg:grid-cols-(--columns)" style={{ "--columns": columns, "--flipped": flipped } as CSSProperties}>
+          {clips.map((clip, i) => {
+            const right = i % 2 === 1;
+            const frame = <Frame clip={clip} sizes="(min-width: 1152px) 647px, (min-width: 1024px) 58vw, calc(100vw - 48px)" />;
             return (
-              <figure key={clip.video} className={layout}>
-                <div className={tall ? "w-full sm:max-lg:max-w-[360px]" : undefined}>
+              <figure
+                key={clip.video}
+                className={`grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-span-full lg:items-center lg:gap-x-8 ${right ? "lg:mt-4 lg:grid-cols-(--flipped)" : "lg:grid-cols-subgrid"}`}
+              >
+                <div className={right ? "lg:order-2" : undefined}>
                   {open === clip ? (
                     // While open, the frame lives in the lightbox; an empty slot keeps the page still.
                     <div className={`rounded-xl bg-fold ${ASPECT}`} style={shape(clip)} />
