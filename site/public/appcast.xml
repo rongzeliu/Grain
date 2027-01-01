@@ -4,20 +4,18 @@
     <title>Grain</title>
     <link>https://grain.robinliu.dev/</link>
     <item>
-      <title>Grain 1.3</title>
-      <pubDate>Wed, 30 Dec 2026 22:17:23 +0000</pubDate>
-      <sparkle:version>6</sparkle:version>
-      <sparkle:shortVersionString>1.3</sparkle:shortVersionString>
+      <title>Grain 1.3.1</title>
+      <pubDate>Fri, 01 Jan 2027 22:33:43 +0000</pubDate>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown">Keep Grain open in a corner of your screen.
+      <description sparkle:format="markdown">A small fix for sealing a month.
 
-### New in 1.3
-- **Small window.** Press **⇧⌘M**, or the new button beside Desk and Shelf, to shrink Grain to the jar and your next goal. Tick it off and the charm drops in as usual. Click the count to see all of today's goals.
-- **No more title bar.** The desk now reaches the top of the window. In focus mode and the small window, the window buttons fade while the pointer is still.
-- **Rename weekly goals.** Click a goal's title in the Week tab.
-- **Fewer accidents in the tutorial.** Return no longer skips past choosing your goals.
+### Fixed in 1.3.1
+- **Sealing your first jars.** The camera now follows the jar to the shelf. For the first two jars it used to pull back to the whole desk.
+- **Birdie charm.** The shuttlecock now has a black strip around its cork.
 </description>
-      <enclosure url="https://github.com/rongzeliu/Grain/releases/download/v1.3/Grain.zip" sparkle:edSignature="3XVUXUjCc0ZsoCBIRbLZa09NsO9ksElTaUKVzvwbSTsPWp/oINYHrAevTynuN+Ig/0gP1JEGdCTz/q1AZ9x6AA==" length="30485822" type="application/octet-stream" />
+      <enclosure url="https://github.com/rongzeliu/Grain/releases/download/v1.3.1/Grain.zip" sparkle:edSignature="BDcC+LkdOWuYhPPabbKiX17x0XRR8Rq+Rj0/yH1vbf498kX7LWCm4/1VAYg6XEtbIBmwvhUWaVaJz9xi21zDCw==" length="30493431" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
