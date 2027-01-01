@@ -4,6 +4,8 @@
     python3 scripts/check_release.py before     the new build against the one people have now
     python3 scripts/check_release.py rehearse   serves a real update to a renamed copy of the public version
     python3 scripts/check_release.py after      what is live, the way installed copies see it
+    python3 scripts/check_release.py mine       notes one download of Robin's own (updating an installed copy)
+    python3 scripts/check_release.py downloads  how many downloads were other people's
 
 Any problem stops the script with exit code 1.
 """
@@ -29,6 +31,8 @@ LOCAL_FEED = ROOT / "site/public/appcast.xml"
 TOOLS = ROOT / "build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
 KEY_ACCOUNT = "robinliu.Grain"
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+RELEASES = "https://api.github.com/repos/rongzeliu/Grain/releases"
+OWN_DOWNLOADS = ROOT / "scripts/own_downloads.json"
 TEST_NAME, TEST_ID, TEST_PORT = "Grain Update Test", "robinliu.Grain.reltest", 4391
 
 failures = []
@@ -50,6 +54,44 @@ def fetch(url):
     if done.returncode:
         sys.exit(f"FAIL  couldn't download {url}\n{done.stderr.decode().strip()}")
     return done.stdout
+
+
+def note_own_download(version):
+    """GitHub counts our downloads with everyone's, so each of ours is written down and taken off again."""
+    log = json.loads(OWN_DOWNLOADS.read_text())
+    log["ours"][version] = log["ours"].get(version, 0) + 1
+    OWN_DOWNLOADS.write_text(json.dumps(log, indent=2) + "\n")
+
+
+def download(url, version):
+    data = fetch(url)
+    note_own_download(version)
+    return data
+
+
+def published(live):
+    """The zip people have now. The copy kept from its release does when GitHub's checksum says it's the same file."""
+    kept = ROOT / f"build/v{live['version']}/Grain.zip"
+    release = json.loads(fetch(f"{RELEASES}/tags/v{live['version']}"))
+    digest = next(each["digest"] for each in release["assets"] if each["name"] == "Grain.zip")
+    if digest and kept.exists() and digest == "sha256:" + hashlib.sha256(kept.read_bytes()).hexdigest():
+        return kept.read_bytes()
+    return download(live["url"], live["version"])
+
+
+def downloads():
+    log = json.loads(OWN_DOWNLOADS.read_text())
+    print(f"{'version':<9}{'GitHub':>7}{'ours':>6}{'unknown':>9}{'others':>8}")
+    others = 0
+    for release in json.loads(fetch(f"{RELEASES}?per_page=100")):
+        version = release["tag_name"].removeprefix("v")
+        total = sum(each["download_count"] for each in release["assets"] if each["name"] == "Grain.zip")
+        ours, unknown = log["ours"].get(version, 0), log["before_tracking"].get(version, 0)
+        # GitHub's count can lag behind our own log for a while.
+        rest = max(0, total - ours - unknown)
+        others += rest
+        print(f"{version:<9}{total:>7}{ours:>6}{unknown:>9}{rest:>8}")
+    print(f"\n{others} by others since tracking began on 2027-01-01. 'unknown' is from before, ours and others' mixed.")
 
 
 def newest(xml):
@@ -95,7 +137,7 @@ def before(folder):
     check(new["url"] == f"https://github.com/rongzeliu/Grain/releases/download/v{new['version']}/Grain.zip",
           "the list points at this version's own download")
     check_archive(archive, new)
-    (folder / "old.zip").write_bytes(fetch(live["url"]))
+    (folder / "old.zip").write_bytes(published(live))
     app, old = unpack(archive, folder / "new"), info(unpack(folder / "old.zip", folder / "old"))
     check_app(app, new)
     fresh = info(app)
@@ -114,15 +156,15 @@ def after(folder):
     check(xml == LOCAL_FEED.read_bytes(), "the live list is the one in the project")
     live = newest(xml)
     archive = folder / "Grain.zip"
-    archive.write_bytes(fetch(live["url"]))
+    archive.write_bytes(download(live["url"], live["version"]))
     check_archive(archive, live)
     check_app(unpack(archive, folder / "app"), live)
     sha = hashlib.sha256(archive.read_bytes()).hexdigest()
-    check(hashlib.sha256(fetch(LATEST)).hexdigest() == sha, "the website's Download button gives the same file")
+    check(hashlib.sha256(download(LATEST, live["version"])).hexdigest() == sha, "the website's Download button gives the same file")
     page = fetch(SITE).decode()
     scripts = "".join(fetch(SITE + path).decode() for path in re.findall(r'src="/(assets/[^"]+\.js)"', page))
     check(sha in scripts, "the website shows this file's checksum")
-    release = json.loads(fetch("https://api.github.com/repos/rongzeliu/Grain/releases/latest"))
+    release = json.loads(fetch(f"{RELEASES}/latest"))
     check(release["tag_name"] == f"v{live['version']}" and sha in release["body"], "GitHub's latest release is this one, with its checksum")
 
 
@@ -144,7 +186,7 @@ def renamed(app, target, scratch):
 def rehearse(folder):
     (folder / "new").mkdir()
     new, live = newest(LOCAL_FEED.read_text()), newest(fetch(FEED))
-    (folder / "old.zip").write_bytes(fetch(live["url"]))
+    (folder / "old.zip").write_bytes(published(live))
     installed = Path(f"/Applications/{TEST_NAME}.app")
     renamed(unpack(folder / "old.zip", folder / "old"), installed, folder)
     copy = folder / "new" / f"{TEST_NAME}.app"
@@ -164,6 +206,10 @@ def rehearse(folder):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["downloads"]:
+        sys.exit(downloads())
+    if sys.argv[1:] == ["mine"]:
+        sys.exit(note_own_download(newest(fetch(FEED))["version"]))
     steps = {"before": before, "rehearse": rehearse, "after": after}
     if len(sys.argv) != 2 or sys.argv[1] not in steps:
         sys.exit(__doc__)

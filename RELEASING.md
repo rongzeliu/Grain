@@ -61,7 +61,13 @@ If a push fails with HTTP 401 while the login is fine, use `git -c http.postBuff
 python3 scripts/check_release.py after
 ```
 
-Run it about a minute after the push, and again if the site is still switching over. The release isn't done until every line says `ok`. Then update an installed copy through **Check for Updates…**.
+Run it about a minute after the push, and again if the site is still switching over. The release isn't done until every line says `ok`. Then update an installed copy through **Check for Updates…**, and note that download as Robin's own:
+
+```bash
+python3 scripts/check_release.py mine
+```
+
+`after` and `mine` write our own downloads to `scripts/own_downloads.json`; commit it. To see how many were other people's, run `python3 scripts/check_release.py downloads`.
 
 ## If something goes wrong after publishing
 
