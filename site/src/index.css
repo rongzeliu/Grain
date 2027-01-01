@@ -11,6 +11,11 @@
   --color-line: #ddd0bd;
   --color-forest: #2f523b;
   --color-forest-deep: #243f2d;
+  /* Solid buttons only, so the one warm accent always means "press this". Links stay forest. */
+  --color-brick: #ad4742;
+  --color-brick-deep: #933a36;
+  /* Command boxes: forest, taken almost to black. */
+  --color-pine: #121f17;
   /* The serif Grain opens with in the app. */
   --font-display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;

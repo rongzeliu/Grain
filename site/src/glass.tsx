@@ -1,7 +1,7 @@
-import { useId, useMemo, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 /** Only Chromium can bend a backdrop through an SVG filter. Elsewhere the glass is a light blur with the same lit rim. */
-const CAN_REFRACT = "userAgentData" in navigator;
+const CAN_REFRACT = !import.meta.env.SSR && "userAgentData" in navigator;
 const SIZE = 44;
 
 /** Which way, and how far, each point of a round lens bends what's behind it: nothing in the middle, most at the rim. */
@@ -28,7 +28,9 @@ function lensMap() {
 /** A round button of clear glass, for controls that float over a picture. */
 export function GlassButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   const id = `lens${useId().replace(/\W/g, "")}`;
-  const map = useMemo(() => (CAN_REFRACT ? lensMap() : null), []);
+  // After the first render, which has to match the prerendered page.
+  const [map, setMap] = useState<string | null>(null);
+  useEffect(() => setMap(CAN_REFRACT ? lensMap() : null), []);
   return (
     <button
       type="button"
