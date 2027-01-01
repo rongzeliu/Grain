@@ -35,9 +35,13 @@ export type Still = {
 /** One moment of the app: a screenshot, replaced by a recording as soon as `video` exists in public/demo/. */
 export type Clip = {
   video: string;
+  /** Smaller versions of `video`, for browsers that can play them: AV1, then HEVC (Safari on Macs without AV1). */
   webm?: string;
+  hevc?: string;
   /** The recording's first frame, shown until it plays. */
   poster?: string;
+  /** Its sizes, as a srcset. */
+  posterSet?: string;
   title: string;
   caption: string;
   still: Still;
@@ -49,6 +53,7 @@ export const HERO_CLIP: Clip = {
   video: "/demo/hero.mp4",
   webm: "/demo/hero.webm",
   poster: "/demo/hero-poster.webp",
+  posterSet: "/demo/hero-poster-800.webp 800w, /demo/hero-poster-1100.webp 1100w, /demo/hero-poster.webp 1600w",
   title: "Finishing a goal",
   caption: "Tick a goal and its charm drops into this month’s jar",
   still: {
@@ -74,7 +79,9 @@ export const CLIPS: Clip[] = [
   {
     video: "/demo/seal.mp4",
     webm: "/demo/seal.webm",
+    hevc: "/demo/seal-hevc.mp4",
     poster: "/demo/seal-poster.webp",
+    posterSet: "/demo/seal-poster-800.webp 800w, /demo/seal-poster-1100.webp 1100w, /demo/seal-poster.webp 1600w",
     title: "A jar for every month",
     caption: "When the month ends, seal the jar and it joins the shelf. Click it anytime to look back at what you did.",
     still: {

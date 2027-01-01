@@ -9,6 +9,8 @@ npm run dev      # http://localhost:5173
 npm run build    # outputs dist/
 ```
 
+The build also writes the rendered page and its CSS into `dist/index.html` (`prerender.mjs`), so it shows before any script loads. The first render therefore can't depend on the browser: read `window` and the like in effects, or give `useSyncExternalStore` a server value.
+
 ## What to swap in
 
 | What | Where |
@@ -51,8 +53,16 @@ Record the app window at 1100 × 760 (the page frames clips at that ratio). With
 
 ```bash
 ffmpeg -i in.mov -vf "scale=1100:-2,fps=30" -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart -an hero.mp4
-ffmpeg -i in.mov -vf "scale=1100:-2,fps=30" -c:v libvpx-vp9 -crf 38 -b:v 0 -an hero.webm   # optional
 ```
+
+For a clip that stays over about 500 kB (now only `seal`), add smaller versions beside the H.264 one, which stays as the fallback. Safari on Macs without AV1 takes the HEVC. Name them in `src/config.ts` (`webm`, `hevc`); the codec strings in `App.tsx` have to match the files.
+
+```bash
+ffmpeg -i seal.mp4 -an -c:v libsvtav1 -preset 7 -crf 50 -g 300 -pix_fmt yuv420p10le seal.webm
+ffmpeg -i seal.mp4 -an -c:v libx265 -preset medium -crf 27 -tag:v hvc1 -pix_fmt yuv420p -movflags +faststart seal-hevc.mp4
+```
+
+When a clip changes, remake its poster (the first frame) and, for `hero` and `seal`, the `-800` and `-1100` sizes.
 
 Recommended clips:
 

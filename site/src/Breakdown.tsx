@@ -1,7 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DOWNLOAD_URL, type Breakdown as Copy } from "./config";
-import { actionOf, isVague, lowercasedFirst, moldFor, subjectOf, suggestionsFor } from "./molds";
+
+/** The app's goal wording, only needed for "Try it yourself": fetched once this section is on screen. */
+let molds: typeof import("./molds");
+const loadMolds = async () => {
+  molds ??= await import("./molds");
+};
 
 /** The example that plays. Wording and layout follow the app: GoalMoldView.swift, GoalMolds.swift, GoalsSidebarView.swift. */
 const VAGUE = "Read more";
@@ -43,7 +48,10 @@ export function Breakdown({ copy, reducedMotion }: { copy: Copy; reducedMotion: 
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => setSeen(!!entry?.isIntersecting), { threshold: 0.4 });
+    const observer = new IntersectionObserver(([entry]) => {
+      setSeen(!!entry?.isIntersecting);
+      if (entry?.isIntersecting) loadMolds().catch(() => {}); // Tried again on the click.
+    }, { threshold: 0.4 });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -93,7 +101,7 @@ export function Breakdown({ copy, reducedMotion }: { copy: Copy; reducedMotion: 
           {own ? (
             <button type="button" onClick={() => setOwn(null)} className={QUIET}>Watch the example</button>
           ) : (
-            <button type="button" onClick={() => setOwn(EMPTY)} className={`${SOLID} px-4 py-2.5`}>Try it yourself</button>
+            <button type="button" onClick={() => loadMolds().then(() => setOwn(EMPTY), () => location.reload())} className={`${SOLID} px-4 py-2.5`}>Try it yourself</button>
           )}
         </div>
         {own && <p className="mt-1 text-sm text-ink-muted">What you type stays on this page.</p>}
@@ -175,7 +183,7 @@ function Pointer({ stage, panel, on, down }: { stage: RefObject<HTMLDivElement |
 function nextFor(d: Draft) {
   if (d.step === 0) return d.text.trim() ? "next" : undefined;
   if (d.step === 3) return d.done ? undefined : "tick";
-  if (actionOf(moldFor(d.text), d.subject, d.ownUnit.trim() || d.pick)) return "next";
+  if (molds.actionOf(molds.moldFor(d.text), d.subject, d.ownUnit.trim() || d.pick)) return "next";
   return d.subject.trim() ? "unit" : "subject";
 }
 
@@ -214,7 +222,7 @@ function useTypedExample(on: boolean) {
   return text.slice(0, Math.max(0, Math.floor(count)));
 }
 
-const SOLID = "press rounded-lg bg-forest text-sm font-medium text-parchment enabled:hover:bg-forest-deep disabled:opacity-40";
+const SOLID = "press rounded-lg bg-brick text-sm font-medium text-parchment enabled:hover:bg-brick-deep disabled:opacity-40";
 const QUIET = "press py-2 text-sm text-ink-muted hover:text-ink";
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const PILLARS: Record<string, string> = { fitness: "#859978", academic: "#758a9c", creative: "#c79e5e", projects: "#b8755c", custom: "#b8755c" };
@@ -236,12 +244,12 @@ const EMPTY: Draft = { step: 0, text: "", subject: "", pick: "", ownUnit: "", ti
 
 function Own({ draft, onChange, still }: { draft: Draft; onChange: (d: Draft) => void; still: boolean }) {
   const example = useTypedExample(!still && draft.step === 0 && !draft.text);
-  const mold = moldFor(draft.text);
+  const mold = molds.moldFor(draft.text);
   const custom = mold.id === "custom";
-  const vague = isVague(draft.text);
+  const vague = molds.isVague(draft.text);
   const typedText = draft.text.trim();
   const unit = draft.ownUnit.trim() || draft.pick;
-  const action = actionOf(mold, draft.subject, unit);
+  const action = molds.actionOf(mold, draft.subject, unit);
   const title = draft.direct ? typedText : action;
   const set = (change: Partial<Draft>) => onChange({ ...draft, ...change });
   // Each step's first field takes the keyboard, without the page jumping to it.
@@ -250,7 +258,7 @@ function Own({ draft, onChange, still }: { draft: Draft; onChange: (d: Draft) =>
 
   const breakDown = () => set({
     step: 1, direct: false, times: 3, days: [], ownUnit: "",
-    subject: custom && !vague ? typedText : subjectOf(mold, draft.text), pick: custom ? "" : mold.unitPicks[0]!,
+    subject: custom && !vague ? typedText : molds.subjectOf(mold, draft.text), pick: custom ? "" : mold.unitPicks[0]!,
   });
   const addDirect = () => set({ step: 3, direct: true, done: false });
 
@@ -267,7 +275,7 @@ function Own({ draft, onChange, still }: { draft: Draft; onChange: (d: Draft) =>
             <>
               <p className="text-ink-soft">A little vague. Adding a size or count makes it easier to actually do.</p>
               <p className="mt-3 flex flex-wrap gap-2">
-                {suggestionsFor(draft.text).map((s) => (
+                {molds.suggestionsFor(draft.text).map((s) => (
                   <button key={s} type="button" onClick={() => { set({ text: s }); field.current?.focus({ preventScroll: true }); }} className="press rounded-md bg-ink/6 px-2.5 py-1 text-left font-medium wrap-anywhere hover:bg-ink/10">{s}</button>
                 ))}
               </p>
@@ -302,7 +310,7 @@ function Own({ draft, onChange, still }: { draft: Draft; onChange: (d: Draft) =>
             {draft.done ? "In Grain, that just dropped a charm into this month’s jar." : "There it is, small enough to finish. Tick it off."}
           </p>
           <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-            {draft.done && <a href={DOWNLOAD_URL} download className={`${SOLID} px-3 py-1.5 hover:bg-forest-deep pointer-coarse:hidden`}>Download for Mac</a>}
+            {draft.done && <a href={DOWNLOAD_URL} download className={`${SOLID} px-3 py-1.5 hover:bg-brick-deep pointer-coarse:hidden`}>Download for Mac</a>}
             <button type="button" onClick={() => onChange(EMPTY)} className="press py-1 font-medium text-forest underline-offset-4 hover:underline">Try another goal</button>
           </p>
         </div>
@@ -365,7 +373,7 @@ function Own({ draft, onChange, still }: { draft: Draft; onChange: (d: Draft) =>
       </div>
       <p className="min-h-[6.5rem] border-t sm:min-h-[4.75rem] border-line pt-4 font-display text-xl wrap-anywhere">
         {action ? (
-          <>This week, I will {lowercasedFirst(action)}, {draft.times} {draft.times === 1 ? "time" : "times"} ({when}).</>
+          <>This week, I will {molds.lowercasedFirst(action)}, {draft.times} {draft.times === 1 ? "time" : "times"} ({when}).</>
         ) : (
           <span className="text-ink-muted">This week, I will…</span>
         )}
@@ -474,7 +482,7 @@ function Mold({ step, ms }: { step: number; ms: number }) {
         <span className="text-ink-muted">Back</span>
         <span
           data-cue="next"
-          className={`rounded-lg px-3 py-1.5 font-medium text-parchment transition duration-100 ${hovered(step, "next", ms) ? "bg-forest-deep" : "bg-forest"} ${unit ? "" : "opacity-40"} ${pressed(step, "next", ms) ? "scale-[0.97]" : ""}`}
+          className={`rounded-lg px-3 py-1.5 font-medium text-parchment transition duration-100 ${hovered(step, "next", ms) ? "bg-brick-deep" : "bg-brick"} ${unit ? "" : "opacity-40"} ${pressed(step, "next", ms) ? "scale-[0.97]" : ""}`}
         >
           {asking ? "Continue" : "Add goal"}
         </span>
