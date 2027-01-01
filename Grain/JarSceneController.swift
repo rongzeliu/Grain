@@ -1714,32 +1714,12 @@ final class JarSceneController {
         SCNTransaction.commit()
     }
 
-    /// Where the camera settles while a sealed jar lands at `jarCenter`. A slot the Desk view already shows (the
-    /// lower back shelf) only gets a subtle shift: the Desk view, turned a little toward the jar. Any other slot gets
-    /// its own framing: `slotFramingDistance` from the jar on its line to the Shelf view's eye (so the sticker, which
-    /// faces that eye, faces the camera), a touch above it.
+    /// Where the camera settles while a sealed jar lands at `jarCenter`: `slotFramingDistance` from the jar on its line
+    /// to the Shelf view's eye (so the sticker, which faces that eye, faces the camera), a touch above it.
     func slotFraming(for jarCenter: SIMD3<Float>) -> (eye: SIMD3<Float>, target: SIMD3<Float>) {
-        let desk = CameraView.desk
-        if isVisibleFromDesk(jarCenter) {
-            return (desk.position, desk.target + (jarCenter - desk.target) * 0.3)
-        }
         let toEye = simd_normalize(CameraView.shelf.position - jarCenter)
         let eye = jarCenter + toEye * Self.slotFramingDistance + SIMD3(0, 4, 0)
         return (eye, jarCenter)
-    }
-
-    /// Whether a point sits comfortably inside the Desk view at the narrowest window (760 x 560), with a margin.
-    private func isVisibleFromDesk(_ point: SIMD3<Float>) -> Bool {
-        let desk = CameraView.desk
-        var pose = simd_float4x4(Self.lookOrientation(from: desk.position, to: desk.target))
-        pose.columns.3 = SIMD4(desk.position, 1)
-        let view = pose.inverse
-        let q = view * SIMD4(point, 1)
-        guard q.z < 0 else { return false }
-        let tanHalf = Float(tan(desk.fieldOfView * .pi / 360))
-        let x = (q.x / -q.z) / (tanHalf * Float(760.0 / 560.0))
-        let y = (q.y / -q.z) / tanHalf
-        return abs(x) < 0.85 && abs(y) < 0.85
     }
 
     /// Stage 4a: right after the month is archived, the landed jar becomes that month's shelf jar: a copy of it,
